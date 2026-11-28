@@ -157,7 +157,7 @@ password: 123456
 docker compose up -d --wait --wait-timeout 300 tidb
 ```
 
-② 初始化数据库：设置 `root` 密码为 `123456`，创建 `ruoyi-vue-pro` 数据库，并依次导入 `sql/mysql/ruoyi-vue-pro.sql`、`sql/mysql/quartz.sql`：
+② 初始化数据库：设置 `root` 密码为 `123456`，创建 `ruoyi-vue-pro` 数据库，导入已包含 Quartz 的完整 `sql/mysql/ruoyi-vue-pro.sql`：
 
 ```Bash
 docker compose run --rm tidb-init
@@ -321,5 +321,4 @@ OceanBase MySQL 模式保留原始 MySQL SQL，不经过其它数据库的字段
 
 ```Bash
 python3 convertor.py oceanbase ../mysql/ruoyi-vue-pro.sql > ../oceanbase/ruoyi-vue-pro.sql
-python3 convertor.py oceanbase ../mysql/quartz.sql > ../oceanbase/quartz.sql
 ```

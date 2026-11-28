@@ -5,6 +5,7 @@ cd sql/tools
 uv run --with simple-ddl-parser python -m unittest test_convertor -v
 """
 
+import atexit
 import contextlib
 import copy
 import io
@@ -37,7 +38,32 @@ from convertor import (
 from simple_ddl_parser import DDLParser
 
 TOOLS_DIR = os.path.dirname(os.path.abspath(__file__))
-MYSQL_DIR = os.path.join(TOOLS_DIR, "..", "mysql")
+CANONICAL_MYSQL_FILE = os.path.join(TOOLS_DIR, "..", "mysql", "ruoyi-vue-pro.sql")
+
+
+def regression_fixtures():
+    """Keep the original 48-table and Quartz regression scopes from one canonical input."""
+    directory = tempfile.TemporaryDirectory(prefix="yudao-convertor-fixtures-")
+    atexit.register(directory.cleanup)
+    with open(CANONICAL_MYSQL_FILE, encoding="utf-8") as source:
+        statements = split_statements(source.read())
+    groups = {"ruoyi-vue-pro.sql": [], "quartz.sql": []}
+    for statement in statements:
+        match = re.match(r"(?:CREATE TABLE|DROP TABLE IF EXISTS|INSERT INTO)\s+`([^`]+)`", statement, re.I)
+        if not match:
+            continue
+        name = match[1]
+        if name.startswith(("infra_", "system_", "yudao_demo")):
+            groups["ruoyi-vue-pro.sql"].append(statement)
+        elif name.startswith("QRTZ_"):
+            groups["quartz.sql"].append(statement)
+    for filename, selected in groups.items():
+        with open(os.path.join(directory.name, filename), "w", encoding="utf-8") as output:
+            output.write("SET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS = 0;\n" + "\n".join(selected))
+    return directory.name
+
+
+MYSQL_DIR = regression_fixtures()
 
 HEADER = """/*
  Navicat Premium Data Transfer
@@ -288,12 +314,12 @@ INSERT INTO `demo_bom` (`id`, `name`) VALUES (1, 'a\ufeffb');
         result = subprocess.run([sys.executable, "convertor.py", "oceanbase", path],
                                 cwd=TOOLS_DIR, capture_output=True)
         self.assertEqual(0, result.returncode, result.stderr.decode("utf-8"))
-        self.assertEqual(sql, result.stdout.decode("utf-8"))
+        self.assertEqual(sql, result.stdout.decode("utf-8").replace("\r\n", "\n"))
 
         # PostgreSQL：不误识别 INSERT 数据中的建表文本
         result = subprocess.run([sys.executable, "convertor.py", "postgres", path],
                                 cwd=TOOLS_DIR, capture_output=True)
-        out, err = result.stdout.decode("utf-8"), result.stderr.decode("utf-8")
+        out, err = result.stdout.decode("utf-8").replace("\r\n", "\n"), result.stderr.decode("utf-8")
         self.assertEqual(0, result.returncode, err)
         self.assertNotIn("无法正常解析", err)
         self.assertIn("Table structure for demo_doc", out)
@@ -3846,6 +3872,28 @@ class ConvertorOfficialDumpTest(unittest.TestCase):
         # quartz 的表不转换
         out, _ = convert(convertor)
         self.assertNotIn("qrtz", out.lower())
+
+
+class MergedMySQLSchemaTest(unittest.TestCase):
+
+    def test_full_table_coverage(self):
+        convertor = PostgreSQLConvertor(CANONICAL_MYSQL_FILE)
+        names = table_names(convertor.table_script_list)
+        self.assertEqual(584, len(names))
+        self.assertEqual(len(names), len(set(names)))
+        self.assertEqual(11, sum(name.startswith("QRTZ_") for name in names))
+        self.assertTrue({"ai_workflow", "fms_voucher_entry", "hrm_employee", "oa_file_node",
+                         "pms_project", "report_ureport_file"}.issubset(names))
+
+    def test_initialization_and_inference_boundaries(self):
+        with open(CANONICAL_MYSQL_FILE, encoding="utf-8") as source:
+            content = source.read()
+        self.assertEqual(1, content.count("SET FOREIGN_KEY_CHECKS = 0;"))
+        self.assertEqual(1, content.count("SET FOREIGN_KEY_CHECKS = 1;"))
+        self.assertIn("源码推导表（待权威结构校对）", content)
+        self.assertRegex(content, r"`debit_amount`\s+decimal\(18,2\)")
+        self.assertRegex(content, r"INSERT INTO `system_menu`")
+        self.assertRegex(content, r"INSERT INTO `QRTZ_JOB_DETAILS`")
 
 
 if __name__ == "__main__":

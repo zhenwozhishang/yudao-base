@@ -271,7 +271,6 @@ services:
         entrypoint: ["bash", "/tmp/create_schema.sh"]
         volumes:
             - ../mysql/ruoyi-vue-pro.sql:/tmp/schema.sql:ro
-            - ../mysql/quartz.sql:/tmp/quartz.sql:ro
             - ./tidb/create_schema.sh:/tmp/create_schema.sh:ro
 
     # MogDB 测试库：云和恩墨官方容器镜像（仅用于测试），属于 mogdb profile，默认不启动

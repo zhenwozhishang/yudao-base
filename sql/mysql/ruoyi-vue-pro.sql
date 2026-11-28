@@ -1,21 +1,40 @@
 /*
- Navicat Premium Data Transfer
+ 芋道 MySQL 完整初始化脚本
+ 整理日期：2026-11-28
 
- Source Server         : 127.0.0.1 MySQL
- Source Server Type    : MySQL
- Source Server Version : 80200 (8.2.0)
- Source Host           : 127.0.0.1:3306
- Source Schema         : ruoyi-vue-pro
+ 共 584 张表：386 张已有来源表 + 187 张源码推导表 + 11 张 Quartz 调度表。
+ 覆盖当前源码的 571 个显式 @TableName 映射及原有示例表、Quartz 表。
+ 用于空库初始化；包含 DROP TABLE，会重建同名表，不用于已有库在线升级。
+ 原有基础/示例初始化数据、Quartz 初始化数据保留，不含远程业务数据。
 
- Target Server Type    : MySQL
- Target Server Version : 80200 (8.2.0)
- File Encoding         : 65001
+ 来源：
+ 1. 原 ruoyi-vue-pro.sql（48 张基础/示例表及初始化数据）。
+ 2. dump-yudao-202611281311.sql 补入的 336 张业务表结构。
+    导出 SHA-256：9b55091c30ee9f81a77888472ca53540e0e33630706b0a2b1fe9fc2dff0cf68f
+ 3. 远程 croa 库的 ai_workflow、report_go_view_project，仅提取结构。
+ 4. 当前源码 DO、类型处理器、Save/Create/Update 请求校验及 Mapper 推导的 187 张表。
+ 5. 原 quartz.sql 的 11 张表及原初始化数据。
 
- Date: 31/10/2026 11:39:04
+ 源码推导段的限制：
+ - 1903 个最外层实体字段由 Java 语法树提取，嵌套 JSON 属性不作为独立列。
+ - JacksonTypeHandler 存 JSON；逗号列表类型处理器存 text。
+ - 业务列暂允许 NULL，不将接口校验直接视为数据库非空约束；不猜测唯一键或外键。
+ - 有 Size/Length、Digits 校验时遵循其容量；缺少证据的 214 个字符串容量及
+   83 个 decimal(24,8) 字段仍待业务核对，Long @TableId 暂沿用项目自增样板。
+ - 三张 TenantIgnore 全局表不加 tenant_id；其余按当前项目租户规则处理。
+ - 候选查询索引来自 Mapper 字段引用，仍需结合实际数据和执行计划优化。
+
+ Flowable 6.8.0 引擎表不使用缺失版本元数据的来源快照；当前项目
+ database-schema-update=true，由匹配版本的 Flowable 初始化引擎表。
+ 结构覆盖不等于业务种子数据、字典、权限、模板和所有业务流程已完成初始化。
 */
 
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
+
+-- ====================================================================
+-- 第一部分：386 张已有来源的项目表及原基础/示例初始化数据
+-- ====================================================================
 
 -- ----------------------------
 -- Table structure for infra_api_access_log
@@ -9854,6 +9873,12986 @@ BEGIN;
 INSERT INTO `yudao_demo03_student` (`id`, `name`, `sex`, `birthday`, `description`, `creator`, `create_time`, `updater`, `update_time`, `deleted`, `tenant_id`) VALUES (2, '小白', 1, '2023-11-16 00:00:00', '<p>厉害</p>', '1', '2023-11-16 23:21:49', '1', '2024-09-17 18:55:31', b'0', 1);
 INSERT INTO `yudao_demo03_student` (`id`, `name`, `sex`, `birthday`, `description`, `creator`, `create_time`, `updater`, `update_time`, `deleted`, `tenant_id`) VALUES (5, '大黑', 2, '2023-11-13 00:00:00', '<p>你在教我做事?</p>', '1', '2023-11-16 23:22:46', '1', '2024-09-17 18:55:29', b'0', 1);
 INSERT INTO `yudao_demo03_student` (`id`, `name`, `sex`, `birthday`, `description`, `creator`, `create_time`, `updater`, `update_time`, `deleted`, `tenant_id`) VALUES (9, '小花', 1, '2023-11-07 00:00:00', '<p>哈哈哈</p>', '1', '2023-11-17 00:04:47', '1', '2026-06-27 08:42:44', b'0', 1);
+COMMIT;
+
+-- ----------------------------
+-- 2026-11-28：补充完整导出中的 336 张项目业务表（仅结构）
+-- 来源：dump-yudao-202611281311.sql；不含来源业务数据与自增计数。
+-- 新表沿用项目 utf8mb4_unicode_ci；原 48 张表及初始化数据保持不变。
+-- 其他来源快照未纳入本初始化文件；源码推导结构位于后续独立标记段。
+-- ----------------------------
+
+-- Table structure for ai_api_key
+DROP TABLE IF EXISTS `ai_api_key`;
+CREATE TABLE `ai_api_key` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `name` varchar(255) NOT NULL COMMENT '名称',
+  `api_key` varchar(1024) NOT NULL COMMENT '密钥',
+  `platform` varchar(255) NOT NULL COMMENT '平台',
+  `url` varchar(255) DEFAULT NULL COMMENT '自定义 API 地址',
+  `status` int NOT NULL COMMENT '状态',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='AI API 密钥表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for ai_chat_conversation
+DROP TABLE IF EXISTS `ai_chat_conversation`;
+CREATE TABLE `ai_chat_conversation` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '对话编号',
+  `user_id` bigint NOT NULL COMMENT '用户编号',
+  `role_id` bigint DEFAULT NULL COMMENT '聊天角色',
+  `title` varchar(256) NOT NULL COMMENT '对话标题',
+  `model_id` bigint NOT NULL COMMENT '模型编号',
+  `model` varchar(64) NOT NULL COMMENT '模型标识',
+  `pinned` bit(1) NOT NULL COMMENT '是否置顶',
+  `pinned_time` datetime DEFAULT NULL COMMENT '置顶时间',
+  `system_message` varchar(1024) DEFAULT NULL COMMENT '角色设定',
+  `temperature` double NOT NULL COMMENT '温度参数',
+  `max_tokens` int NOT NULL COMMENT '单条回复的最大 Token 数量',
+  `max_contexts` int NOT NULL COMMENT '上下文的最大 Message 数量',
+  `creator` varchar(64) DEFAULT NULL COMMENT '创建人',
+  `create_time` datetime DEFAULT NULL COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT NULL COMMENT '更新人',
+  `update_time` datetime DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint DEFAULT NULL COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_user_id` (`user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='AI 聊天对话表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for ai_chat_message
+DROP TABLE IF EXISTS `ai_chat_message`;
+CREATE TABLE `ai_chat_message` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '消息编号',
+  `conversation_id` bigint NOT NULL COMMENT '对话编号',
+  `reply_id` bigint DEFAULT NULL COMMENT '回复编号',
+  `user_id` bigint NOT NULL COMMENT '用户编号',
+  `role_id` bigint DEFAULT NULL COMMENT '角色编号',
+  `type` varchar(16) NOT NULL COMMENT '消息类型',
+  `model` varchar(64) NOT NULL COMMENT '模型标识',
+  `model_id` bigint NOT NULL COMMENT '模型编号',
+  `content` text NOT NULL COMMENT '消息内容',
+  `reasoning_content` text COMMENT '推理内容',
+  `use_context` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否携带上下文',
+  `segment_ids` varchar(2048) DEFAULT NULL COMMENT '段落编号数组',
+  `web_search_pages` text COMMENT '联网搜索的网页内容数组',
+  `attachment_urls` varchar(2048) DEFAULT NULL COMMENT '附件 URL 数组',
+  `creator` varchar(64) DEFAULT NULL COMMENT '创建人',
+  `create_time` datetime DEFAULT NULL COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT NULL COMMENT '更新人',
+  `update_time` datetime DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint DEFAULT NULL COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_conversation_id` (`conversation_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='AI 聊天消息表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for ai_chat_role
+DROP TABLE IF EXISTS `ai_chat_role`;
+CREATE TABLE `ai_chat_role` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '角色编号',
+  `user_id` bigint DEFAULT NULL COMMENT '用户编号',
+  `model_id` bigint DEFAULT NULL COMMENT '模型编号',
+  `name` varchar(128) NOT NULL COMMENT '角色名称',
+  `avatar` varchar(256) NOT NULL COMMENT '头像',
+  `category` varchar(32) DEFAULT NULL COMMENT '角色类别',
+  `sort` int NOT NULL DEFAULT '0' COMMENT '角色排序',
+  `description` varchar(256) NOT NULL COMMENT '角色描述',
+  `system_message` varchar(1024) DEFAULT NULL COMMENT '角色上下文',
+  `knowledge_ids` varchar(256) DEFAULT NULL COMMENT '关联的知识库编号数组',
+  `tool_ids` varchar(256) DEFAULT NULL COMMENT '关联的工具编号数组',
+  `mcp_client_names` varchar(256) DEFAULT NULL COMMENT '引用的 MCP Client 名字列表',
+  `public_status` bit(1) NOT NULL COMMENT '是否公开',
+  `status` tinyint DEFAULT NULL COMMENT '状态',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='AI 聊天角色表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for ai_image
+DROP TABLE IF EXISTS `ai_image`;
+CREATE TABLE `ai_image` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `user_id` bigint NOT NULL COMMENT '用户编号',
+  `prompt` varchar(2000) NOT NULL COMMENT '提示词',
+  `platform` varchar(64) NOT NULL COMMENT '平台',
+  `model_id` bigint DEFAULT NULL COMMENT '模型编号',
+  `model` varchar(64) NOT NULL COMMENT '模型',
+  `width` int NOT NULL COMMENT '图片宽度',
+  `height` int NOT NULL COMMENT '图片高度',
+  `status` tinyint NOT NULL COMMENT '绘画状态',
+  `finish_time` datetime DEFAULT NULL COMMENT '完成时间',
+  `error_message` varchar(1024) DEFAULT NULL COMMENT '错误信息',
+  `public_status` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否发布',
+  `pic_url` varchar(2048) DEFAULT NULL COMMENT '图片地址',
+  `options` json DEFAULT NULL COMMENT '绘制参数',
+  `task_id` varchar(1024) DEFAULT NULL COMMENT '任务编号',
+  `buttons` varchar(2048) DEFAULT NULL COMMENT 'mj buttons 按钮',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_task_id` (`task_id`(255)) USING BTREE,
+  KEY `idx_status_platform` (`status`,`platform`) USING BTREE,
+  KEY `idx_user_id` (`user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='AI 绘画表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for ai_knowledge
+DROP TABLE IF EXISTS `ai_knowledge`;
+CREATE TABLE `ai_knowledge` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `name` varchar(255) NOT NULL COMMENT '知识库名称',
+  `description` longtext COMMENT '知识库描述',
+  `embedding_model_id` bigint NOT NULL COMMENT '向量模型编号',
+  `embedding_model` varchar(32) NOT NULL COMMENT '向量模型标识',
+  `top_k` int NOT NULL COMMENT 'topK',
+  `similarity_threshold` double NOT NULL COMMENT '相似度阈值',
+  `status` tinyint NOT NULL COMMENT '是否启用',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='AI 知识库表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for ai_knowledge_document
+DROP TABLE IF EXISTS `ai_knowledge_document`;
+CREATE TABLE `ai_knowledge_document` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `knowledge_id` bigint NOT NULL COMMENT '知识库编号',
+  `name` varchar(255) NOT NULL COMMENT '文档名称',
+  `url` varchar(1024) NOT NULL COMMENT '文件 URL',
+  `content` text NOT NULL COMMENT '内容',
+  `content_length` int NOT NULL COMMENT '字符数',
+  `tokens` int NOT NULL COMMENT 'token 数量',
+  `segment_max_tokens` int NOT NULL COMMENT '分片最大 Token 数',
+  `retrieval_count` int NOT NULL DEFAULT '0' COMMENT '召回次数',
+  `status` tinyint NOT NULL COMMENT '是否启用',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_knowledge_id` (`knowledge_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='AI 知识库文档表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for ai_knowledge_segment
+DROP TABLE IF EXISTS `ai_knowledge_segment`;
+CREATE TABLE `ai_knowledge_segment` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `knowledge_id` bigint NOT NULL COMMENT '知识库编号',
+  `document_id` bigint NOT NULL COMMENT '文档编号',
+  `content` text NOT NULL COMMENT '分段内容',
+  `content_length` int NOT NULL COMMENT '字符数',
+  `vector_id` varchar(100) DEFAULT NULL COMMENT '向量库的编号',
+  `tokens` int NOT NULL COMMENT 'token 数量',
+  `retrieval_count` int NOT NULL DEFAULT '0' COMMENT '召回次数',
+  `status` tinyint NOT NULL COMMENT '是否启用',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_vector_id` (`vector_id`) USING BTREE,
+  KEY `idx_document_id` (`document_id`) USING BTREE,
+  KEY `idx_knowledge_id` (`knowledge_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='AI 知识库分段表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for ai_mind_map
+DROP TABLE IF EXISTS `ai_mind_map`;
+CREATE TABLE `ai_mind_map` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `user_id` bigint NOT NULL COMMENT '用户编号',
+  `prompt` text NOT NULL COMMENT '生成内容提示',
+  `generated_content` text COMMENT '生成的思维导图内容',
+  `platform` varchar(64) NOT NULL COMMENT '平台',
+  `model_id` bigint NOT NULL COMMENT '模型编号',
+  `model` varchar(50) NOT NULL COMMENT '模型',
+  `error_message` varchar(1024) DEFAULT NULL COMMENT '错误信息',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_user_id` (`user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='AI 思维导图表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for ai_model
+DROP TABLE IF EXISTS `ai_model`;
+CREATE TABLE `ai_model` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `key_id` bigint NOT NULL COMMENT 'API 秘钥编号',
+  `name` varchar(64) NOT NULL COMMENT '模型名字',
+  `model` varchar(64) NOT NULL COMMENT '模型标识',
+  `platform` varchar(32) NOT NULL COMMENT '模型平台',
+  `type` tinyint NOT NULL COMMENT '模型类型',
+  `sort` int NOT NULL COMMENT '排序',
+  `status` tinyint NOT NULL COMMENT '状态',
+  `temperature` double DEFAULT NULL COMMENT '温度参数',
+  `max_tokens` int DEFAULT NULL COMMENT '单条回复的最大 Token 数量',
+  `max_contexts` int DEFAULT NULL COMMENT '上下文的最大 Message 数量',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='AI 模型表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for ai_music
+DROP TABLE IF EXISTS `ai_music`;
+CREATE TABLE `ai_music` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `user_id` bigint NOT NULL COMMENT '用户编号',
+  `title` varchar(200) NOT NULL COMMENT '音乐名称',
+  `lyric` varchar(2048) DEFAULT NULL COMMENT '歌词',
+  `image_url` varchar(600) DEFAULT NULL COMMENT '图片地址',
+  `audio_url` varchar(600) DEFAULT NULL COMMENT '音频地址',
+  `video_url` varchar(600) DEFAULT NULL COMMENT '视频地址',
+  `status` tinyint NOT NULL COMMENT '音乐状态',
+  `description` varchar(2048) DEFAULT NULL COMMENT '描述词',
+  `prompt` varchar(2048) DEFAULT NULL COMMENT '提示词',
+  `platform` varchar(64) NOT NULL COMMENT '模型平台',
+  `model_id` bigint NOT NULL COMMENT '模型编号',
+  `model` varchar(50) NOT NULL COMMENT '模型',
+  `generate_mode` tinyint NOT NULL COMMENT '生成模式',
+  `tags` varchar(600) DEFAULT NULL COMMENT '音乐风格标签',
+  `duration` double DEFAULT NULL COMMENT '音乐时长',
+  `public_status` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否发布',
+  `task_id` varchar(255) DEFAULT NULL COMMENT '任务编号',
+  `error_message` varchar(1024) DEFAULT NULL COMMENT '错误信息',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_status` (`status`) USING BTREE,
+  KEY `idx_user_id` (`user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='AI 音乐表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for ai_tool
+DROP TABLE IF EXISTS `ai_tool`;
+CREATE TABLE `ai_tool` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '工具编号',
+  `name` varchar(128) NOT NULL COMMENT '工具名称',
+  `description` varchar(256) DEFAULT NULL COMMENT '工具描述',
+  `status` tinyint NOT NULL COMMENT '状态',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='AI 工具表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for ai_write
+DROP TABLE IF EXISTS `ai_write`;
+CREATE TABLE `ai_write` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `user_id` bigint NOT NULL COMMENT '用户编号',
+  `type` int DEFAULT NULL COMMENT '写作类型',
+  `platform` varchar(255) NOT NULL COMMENT '平台',
+  `model_id` bigint NOT NULL COMMENT '模型编号',
+  `model` varchar(255) NOT NULL COMMENT '模型',
+  `prompt` varchar(512) NOT NULL COMMENT '生成内容提示',
+  `generated_content` varchar(5120) DEFAULT NULL COMMENT '生成的内容',
+  `original_content` varchar(5120) DEFAULT NULL COMMENT '原文',
+  `length` tinyint DEFAULT NULL COMMENT '长度提示词',
+  `format` tinyint DEFAULT NULL COMMENT '格式提示词',
+  `tone` tinyint DEFAULT NULL COMMENT '语气提示词',
+  `language` tinyint DEFAULT NULL COMMENT '语言提示词',
+  `error_message` varchar(255) DEFAULT NULL COMMENT '错误信息',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_user_id` (`user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='AI 写作表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for bpm_category
+DROP TABLE IF EXISTS `bpm_category`;
+CREATE TABLE `bpm_category` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '分类编号',
+  `name` varchar(30) DEFAULT '' COMMENT '分类名',
+  `code` varchar(30) DEFAULT '' COMMENT '分类标志',
+  `description` varchar(255) NOT NULL DEFAULT '' COMMENT '分类描述',
+  `status` tinyint DEFAULT NULL COMMENT '分类状态',
+  `sort` int DEFAULT NULL COMMENT '分类排序',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='BPM 流程分类' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for bpm_form
+DROP TABLE IF EXISTS `bpm_form`;
+CREATE TABLE `bpm_form` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `name` varchar(64) NOT NULL COMMENT '表单名',
+  `status` tinyint NOT NULL COMMENT '开启状态',
+  `conf` text NOT NULL COMMENT '表单的配置',
+  `fields` text NOT NULL COMMENT '表单项的数组',
+  `remark` varchar(255) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='BPM 表单定义表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for bpm_oa_leave
+DROP TABLE IF EXISTS `bpm_oa_leave`;
+CREATE TABLE `bpm_oa_leave` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '请假表单主键',
+  `user_id` bigint NOT NULL COMMENT '申请人的用户编号',
+  `type` tinyint NOT NULL COMMENT '请假类型',
+  `reason` varchar(200) NOT NULL COMMENT '请假原因',
+  `start_time` datetime NOT NULL COMMENT '开始时间',
+  `end_time` datetime NOT NULL COMMENT '结束时间',
+  `day` tinyint NOT NULL COMMENT '请假天数',
+  `status` tinyint NOT NULL COMMENT '审批结果',
+  `process_instance_id` varchar(64) DEFAULT NULL COMMENT '流程实例的编号',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_user_id` (`user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='OA 请假申请表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for bpm_process_definition_info
+DROP TABLE IF EXISTS `bpm_process_definition_info`;
+CREATE TABLE `bpm_process_definition_info` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `process_definition_id` varchar(64) NOT NULL COMMENT '流程定义的编号',
+  `model_id` varchar(64) NOT NULL COMMENT '流程模型的编号',
+  `model_type` tinyint NOT NULL DEFAULT '10' COMMENT '流程模型的类型',
+  `category` varchar(64) NOT NULL COMMENT '流程分类的编码',
+  `icon` varchar(512) DEFAULT NULL COMMENT '图标',
+  `description` varchar(255) DEFAULT NULL COMMENT '描述',
+  `form_type` tinyint NOT NULL COMMENT '表单类型',
+  `form_id` bigint DEFAULT NULL COMMENT '表单编号',
+  `form_conf` text COMMENT '表单的配置',
+  `form_fields` text COMMENT '表单项的数组',
+  `form_custom_create_path` varchar(255) DEFAULT NULL COMMENT '自定义表单的提交路径',
+  `form_custom_view_path` varchar(255) DEFAULT NULL COMMENT '自定义表单的查看路径',
+  `simple_model` text COMMENT 'SIMPLE 设计器模型数据 JSON 格式',
+  `sort` bigint DEFAULT '0' COMMENT '排序值',
+  `visible` bit(1) NOT NULL DEFAULT b'1' COMMENT '是否可见',
+  `start_user_ids` varchar(256) DEFAULT NULL COMMENT '可发起用户编号数组',
+  `start_dept_ids` varchar(256) DEFAULT NULL COMMENT '可发起部门编号数组',
+  `manager_user_ids` varchar(256) DEFAULT NULL COMMENT '可管理用户编号数组',
+  `allow_cancel_running_process` bit(1) NOT NULL DEFAULT b'1' COMMENT '是否允许撤销审批中的申请',
+  `allow_withdraw_task` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否允许审批人撤回任务',
+  `process_id_rule` varchar(255) DEFAULT NULL COMMENT '流程 ID 规则',
+  `auto_approval_type` tinyint NOT NULL DEFAULT '0' COMMENT '自动去重类型',
+  `title_setting` varchar(512) DEFAULT NULL COMMENT '标题设置',
+  `summary_setting` varchar(512) DEFAULT NULL COMMENT '摘要设置',
+  `process_before_trigger_setting` varchar(1024) DEFAULT NULL COMMENT '流程前置通知设置',
+  `process_after_trigger_setting` varchar(1024) DEFAULT NULL COMMENT '流程后置通知设置',
+  `task_before_trigger_setting` varchar(1024) DEFAULT NULL COMMENT '任务前置通知设置',
+  `task_after_trigger_setting` varchar(1024) DEFAULT NULL COMMENT '任务后置通知设置',
+  `print_template_setting` varchar(4096) DEFAULT NULL COMMENT '自定义打印模板设置',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `idx_process_definition_id` (`process_definition_id`) USING BTREE,
+  KEY `idx_model_id` (`model_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='BPM 流程定义的信息表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for bpm_process_expression
+DROP TABLE IF EXISTS `bpm_process_expression`;
+CREATE TABLE `bpm_process_expression` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `name` varchar(64) NOT NULL DEFAULT '' COMMENT '表达式名字',
+  `status` tinyint NOT NULL COMMENT '表达式状态',
+  `expression` varchar(1024) NOT NULL COMMENT '表达式',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='BPM 流程表达式表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for bpm_process_instance_copy
+DROP TABLE IF EXISTS `bpm_process_instance_copy`;
+CREATE TABLE `bpm_process_instance_copy` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `user_id` bigint NOT NULL DEFAULT '0' COMMENT '用户编号，被抄送人',
+  `start_user_id` bigint NOT NULL DEFAULT '0' COMMENT '发起流程的用户编号',
+  `process_instance_id` varchar(64) NOT NULL DEFAULT '' COMMENT '流程实例的编号',
+  `process_instance_name` varchar(64) NOT NULL DEFAULT '' COMMENT '流程实例的名字',
+  `process_definition_id` varchar(64) NOT NULL COMMENT '流程定义的编号',
+  `category` varchar(64) NOT NULL COMMENT '流程定义的分类',
+  `activity_id` varchar(64) NOT NULL DEFAULT '' COMMENT '流程活动的编号',
+  `activity_name` varchar(64) NOT NULL COMMENT '流程活动的名字',
+  `task_id` varchar(64) DEFAULT '' COMMENT '流程任务的编号',
+  `reason` varchar(256) DEFAULT '' COMMENT '抄送意见',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_user_id` (`user_id`) USING BTREE,
+  KEY `idx_process_instance_id` (`process_instance_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='BPM 流程实例抄送表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for bpm_process_listener
+DROP TABLE IF EXISTS `bpm_process_listener`;
+CREATE TABLE `bpm_process_listener` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `name` varchar(30) NOT NULL DEFAULT '' COMMENT '监听器名字',
+  `type` varchar(255) NOT NULL COMMENT '监听器类型',
+  `status` tinyint NOT NULL COMMENT '监听器状态',
+  `event` varchar(30) NOT NULL DEFAULT '' COMMENT '监听事件',
+  `value_type` varchar(64) NOT NULL DEFAULT '' COMMENT '监听器值类型',
+  `value` varchar(1024) NOT NULL COMMENT '监听器值',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='BPM 流程监听器表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for bpm_user_group
+DROP TABLE IF EXISTS `bpm_user_group`;
+CREATE TABLE `bpm_user_group` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `name` varchar(30) NOT NULL DEFAULT '' COMMENT '组名',
+  `description` varchar(255) NOT NULL DEFAULT '' COMMENT '描述',
+  `user_ids` varchar(1024) DEFAULT NULL COMMENT '成员编号数组',
+  `status` tinyint NOT NULL COMMENT '状态（0正常 1停用）',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='BPM 用户组表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for crm_business
+DROP TABLE IF EXISTS `crm_business`;
+CREATE TABLE `crm_business` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `name` varchar(100) NOT NULL COMMENT '商机名称',
+  `customer_id` bigint NOT NULL COMMENT '客户编号',
+  `follow_up_status` bit(1) DEFAULT b'0' COMMENT '跟进状态',
+  `contact_last_time` datetime DEFAULT NULL COMMENT '最后跟进时间',
+  `contact_next_time` datetime DEFAULT NULL COMMENT '下次联系时间',
+  `owner_user_id` bigint DEFAULT NULL COMMENT '负责人的用户编号',
+  `status_type_id` bigint DEFAULT NULL COMMENT '商机状态类型编号',
+  `status_id` bigint DEFAULT NULL COMMENT '商机状态编号',
+  `end_status` tinyint DEFAULT NULL COMMENT '结束状态：1-赢单 2-输单3-无效',
+  `deal_time` datetime DEFAULT NULL COMMENT '预计成交日期',
+  `total_product_price` decimal(24,6) DEFAULT NULL COMMENT '产品总金额，单位：元',
+  `discount_percent` decimal(24,6) DEFAULT NULL COMMENT '整单折扣，百分比',
+  `total_price` decimal(24,6) DEFAULT NULL COMMENT '商机总金额，单位：元',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) NOT NULL DEFAULT '' COMMENT '创建人',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新人',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `update_time` datetime DEFAULT CURRENT_TIMESTAMP COMMENT '更新时间',
+  `end_remark` varchar(500) DEFAULT NULL COMMENT '结束时的备注',
+  `deleted` bit(1) DEFAULT b'0' COMMENT '逻辑删除',
+  `tenant_id` bigint DEFAULT '0' COMMENT '租户ID',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='CRM 商机表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for crm_business_product
+DROP TABLE IF EXISTS `crm_business_product`;
+CREATE TABLE `crm_business_product` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `business_id` bigint NOT NULL COMMENT '商机编号',
+  `product_id` bigint NOT NULL COMMENT '产品编号',
+  `product_price` decimal(24,6) NOT NULL COMMENT '产品单价',
+  `business_price` decimal(24,6) NOT NULL COMMENT '商机价格',
+  `count` decimal(24,6) NOT NULL COMMENT '数量',
+  `total_price` decimal(24,6) NOT NULL COMMENT '总计价格',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '1' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='CRM 商机产品关联表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for crm_business_status
+DROP TABLE IF EXISTS `crm_business_status`;
+CREATE TABLE `crm_business_status` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `type_id` bigint NOT NULL COMMENT '状态类型编号',
+  `name` varchar(100) NOT NULL COMMENT '状态类型名',
+  `percent` decimal(24,6) NOT NULL COMMENT '赢单率',
+  `sort` int NOT NULL DEFAULT '1' COMMENT '排序',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='CRM 商机状态表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for crm_business_status_type
+DROP TABLE IF EXISTS `crm_business_status_type`;
+CREATE TABLE `crm_business_status_type` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `name` varchar(100) NOT NULL COMMENT '状态组名',
+  `dept_ids` varchar(255) NOT NULL COMMENT '使用的部门编号',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='CRM 商机状态组表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for crm_clue
+DROP TABLE IF EXISTS `crm_clue`;
+CREATE TABLE `crm_clue` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号，主键自增',
+  `name` varchar(128) NOT NULL DEFAULT '' COMMENT '线索名称',
+  `follow_up_status` bit(1) DEFAULT b'0' COMMENT '跟进状态',
+  `contact_last_time` datetime DEFAULT NULL COMMENT '最后跟进时间',
+  `contact_last_content` varchar(255) DEFAULT NULL COMMENT '最后跟进内容',
+  `contact_next_time` datetime DEFAULT NULL COMMENT '下次联系时间',
+  `owner_user_id` bigint NOT NULL COMMENT '负责人的用户编号',
+  `transform_status` bit(1) DEFAULT b'0' COMMENT '转化状态',
+  `customer_id` bigint DEFAULT NULL COMMENT '客户编号',
+  `mobile` varchar(20) DEFAULT NULL COMMENT '手机号',
+  `telephone` varchar(20) DEFAULT NULL COMMENT '电话',
+  `qq` varchar(20) DEFAULT NULL COMMENT 'QQ',
+  `wechat` varchar(255) DEFAULT NULL COMMENT '微信',
+  `email` varchar(255) DEFAULT NULL COMMENT '邮箱',
+  `area_id` bigint DEFAULT NULL COMMENT '地区编号',
+  `detail_address` varchar(255) DEFAULT NULL COMMENT '详细地址',
+  `industry_id` int DEFAULT NULL COMMENT '所属行业',
+  `level` int DEFAULT NULL COMMENT '客户等级',
+  `source` int DEFAULT NULL COMMENT '客户来源',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='CRM 线索表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for crm_contact
+DROP TABLE IF EXISTS `crm_contact`;
+CREATE TABLE `crm_contact` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `name` varchar(128) DEFAULT NULL COMMENT '联系人名称',
+  `customer_id` bigint DEFAULT NULL COMMENT '客户编号',
+  `contact_last_time` datetime DEFAULT NULL COMMENT '最后跟进时间',
+  `contact_last_content` varchar(255) DEFAULT NULL COMMENT '最后跟进内容',
+  `contact_next_time` datetime DEFAULT NULL COMMENT '下次联系时间',
+  `owner_user_id` varchar(256) DEFAULT NULL COMMENT '负责人用户编号',
+  `mobile` varchar(16) DEFAULT NULL COMMENT '手机号',
+  `telephone` varchar(16) DEFAULT NULL COMMENT '电话',
+  `email` varchar(128) DEFAULT NULL COMMENT '电子邮箱',
+  `qq` int DEFAULT NULL,
+  `wechat` varchar(128) DEFAULT NULL,
+  `area_id` bigint DEFAULT NULL COMMENT '地区',
+  `detail_address` varchar(256) DEFAULT NULL COMMENT '地址',
+  `sex` int DEFAULT NULL COMMENT '性别',
+  `master` bit(1) DEFAULT NULL COMMENT '是否关键决策人',
+  `parent_id` bigint DEFAULT NULL COMMENT '直系上属',
+  `post` varchar(32) DEFAULT NULL COMMENT '职务',
+  `remark` varchar(512) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT NULL COMMENT '创建人',
+  `create_time` datetime DEFAULT NULL COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT NULL COMMENT '更新人',
+  `update_time` datetime DEFAULT NULL COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0',
+  `tenant_id` bigint DEFAULT NULL,
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_owner_create_time` (`owner_user_id`,`create_time`) USING BTREE,
+  KEY `idx_customer_id` (`customer_id`) USING BTREE,
+  KEY `idx_mobile` (`mobile`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='CRM 联系人' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for crm_contact_business
+DROP TABLE IF EXISTS `crm_contact_business`;
+CREATE TABLE `crm_contact_business` (
+  `id` int NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `contact_id` int DEFAULT NULL COMMENT '联系人id',
+  `business_id` int DEFAULT NULL COMMENT '商机id',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='CRM 联系人商机关联表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for crm_contract
+DROP TABLE IF EXISTS `crm_contract`;
+CREATE TABLE `crm_contract` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号，主键自增',
+  `name` varchar(128) NOT NULL COMMENT '合同名称',
+  `no` varchar(128) NOT NULL COMMENT '合同编号',
+  `customer_id` bigint NOT NULL COMMENT '客户编号',
+  `business_id` bigint DEFAULT NULL COMMENT '商机编号',
+  `contact_last_time` datetime DEFAULT NULL COMMENT '最后跟进时间',
+  `owner_user_id` bigint DEFAULT NULL COMMENT '负责人的用户编号',
+  `process_instance_id` varchar(64) DEFAULT NULL COMMENT '工作流编号',
+  `audit_status` tinyint NOT NULL DEFAULT '0' COMMENT '审批状态',
+  `order_date` datetime DEFAULT NULL COMMENT '下单日期',
+  `start_time` datetime DEFAULT NULL COMMENT '开始时间',
+  `end_time` datetime DEFAULT NULL COMMENT '结束时间',
+  `total_product_price` decimal(24,6) DEFAULT NULL COMMENT '产品总金额',
+  `discount_percent` decimal(24,6) DEFAULT NULL COMMENT '整单折扣',
+  `total_price` decimal(10,2) DEFAULT NULL COMMENT '合同总金额',
+  `sign_contact_id` bigint DEFAULT NULL COMMENT '联系人编号',
+  `sign_user_id` bigint DEFAULT NULL COMMENT '公司签约人',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_owner_audit_id` (`owner_user_id`,`audit_status`,`id`) USING BTREE,
+  KEY `idx_end_time_audit` (`end_time`,`audit_status`) USING BTREE,
+  KEY `idx_no` (`no`) USING BTREE,
+  KEY `idx_customer_id` (`customer_id`) USING BTREE,
+  KEY `idx_business_id` (`business_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='CRM 合同表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for crm_contract_config
+DROP TABLE IF EXISTS `crm_contract_config`;
+CREATE TABLE `crm_contract_config` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `notify_enabled` tinyint(1) DEFAULT NULL COMMENT '是否开启提前提醒',
+  `notify_days` int DEFAULT NULL COMMENT '提前提醒天数',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='CRM 合同配置表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for crm_contract_product
+DROP TABLE IF EXISTS `crm_contract_product`;
+CREATE TABLE `crm_contract_product` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `contract_id` bigint NOT NULL COMMENT '合同编号',
+  `product_id` bigint NOT NULL COMMENT '产品编号',
+  `product_price` decimal(24,6) NOT NULL COMMENT '产品单价',
+  `contract_price` decimal(24,6) NOT NULL COMMENT '合同价格',
+  `count` decimal(24,6) NOT NULL COMMENT '数量',
+  `total_price` decimal(24,6) NOT NULL COMMENT '总计价格',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '1' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_contract_id` (`contract_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='CRM 合同产品关联表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for crm_customer
+DROP TABLE IF EXISTS `crm_customer`;
+CREATE TABLE `crm_customer` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号，主键自增',
+  `name` varchar(255) DEFAULT NULL COMMENT '客户名称',
+  `follow_up_status` tinyint(1) NOT NULL DEFAULT '0' COMMENT '跟进状态',
+  `contact_last_time` datetime DEFAULT NULL COMMENT '最后跟进时间',
+  `contact_last_content` varchar(255) DEFAULT NULL COMMENT '最后跟进内容',
+  `contact_next_time` datetime DEFAULT NULL COMMENT '下次联系时间',
+  `owner_user_id` bigint DEFAULT NULL COMMENT '负责人的用户编号',
+  `owner_time` datetime NOT NULL COMMENT '成为负责人的时间',
+  `lock_status` bit(1) NOT NULL DEFAULT b'0' COMMENT '锁定状态',
+  `deal_status` bit(1) NOT NULL DEFAULT b'0' COMMENT '成交状态',
+  `mobile` varchar(20) DEFAULT NULL COMMENT '手机',
+  `telephone` varchar(20) DEFAULT NULL COMMENT '电话',
+  `qq` varchar(20) DEFAULT NULL COMMENT 'QQ',
+  `wechat` varchar(255) DEFAULT NULL COMMENT '微信',
+  `email` varchar(255) DEFAULT NULL COMMENT '邮箱',
+  `area_id` bigint DEFAULT NULL COMMENT '地区编号',
+  `detail_address` varchar(255) DEFAULT NULL COMMENT '详细地址',
+  `industry_id` int DEFAULT NULL COMMENT '所属行业',
+  `level` int DEFAULT NULL COMMENT '客户等级',
+  `source` int DEFAULT NULL COMMENT '客户来源',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `owner_user_id` (`owner_user_id`) USING BTREE,
+  KEY `idx_lock_deal_owner_time` (`lock_status`,`deal_status`,`owner_time`) USING BTREE,
+  KEY `idx_mobile` (`mobile`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='CRM 客户表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for crm_customer_limit_config
+DROP TABLE IF EXISTS `crm_customer_limit_config`;
+CREATE TABLE `crm_customer_limit_config` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `type` int NOT NULL COMMENT '规则类型 1: 拥有客户数限制，2:锁定客户数限制',
+  `user_ids` varchar(2048) DEFAULT '' COMMENT '规则适用人群',
+  `dept_ids` varchar(2048) DEFAULT '' COMMENT '规则适用部门',
+  `max_count` int NOT NULL COMMENT '数量上限',
+  `deal_count_enabled` tinyint DEFAULT NULL COMMENT '成交客户是否占有拥有客户数(当 type = 1 时)',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='CRM 客户限制配置表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for crm_customer_pool_config
+DROP TABLE IF EXISTS `crm_customer_pool_config`;
+CREATE TABLE `crm_customer_pool_config` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `enabled` tinyint(1) NOT NULL COMMENT '是否启用客户公海',
+  `contact_expire_days` int DEFAULT NULL COMMENT '未跟进放入公海天数',
+  `deal_expire_days` int DEFAULT NULL COMMENT '未成交放入公海天数',
+  `notify_enabled` tinyint(1) DEFAULT NULL COMMENT '是否开启提前提醒',
+  `notify_days` int DEFAULT NULL COMMENT '提前提醒天数',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='CRM 客户公海配置表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for crm_follow_up_record
+DROP TABLE IF EXISTS `crm_follow_up_record`;
+CREATE TABLE `crm_follow_up_record` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `biz_type` int DEFAULT NULL COMMENT '数据类型',
+  `biz_id` bigint DEFAULT NULL COMMENT '数据编号',
+  `type` int DEFAULT NULL COMMENT '跟进类型',
+  `content` varchar(512) DEFAULT '' COMMENT '跟进内容',
+  `next_time` datetime DEFAULT NULL COMMENT '下次联系时间',
+  `pic_urls` varchar(1024) DEFAULT NULL COMMENT '图片',
+  `file_urls` varchar(1024) DEFAULT NULL COMMENT '附件',
+  `business_ids` varchar(255) DEFAULT '' COMMENT '关联的商机编号数组',
+  `contact_ids` varchar(255) DEFAULT '' COMMENT '关联的联系人编号数组',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_biz_type_biz_id` (`biz_type`,`biz_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='CRM 跟进记录' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for crm_permission
+DROP TABLE IF EXISTS `crm_permission`;
+CREATE TABLE `crm_permission` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `biz_type` tinyint NOT NULL DEFAULT '100' COMMENT '数据类型',
+  `biz_id` bigint NOT NULL DEFAULT '0' COMMENT '数据编号',
+  `user_id` bigint NOT NULL DEFAULT '0' COMMENT '用户编号',
+  `level` int NOT NULL DEFAULT '0' COMMENT '会员等级',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_biz_bizid_user` (`biz_type`,`biz_id`,`user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='CRM 数据权限表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for crm_product
+DROP TABLE IF EXISTS `crm_product`;
+CREATE TABLE `crm_product` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '产品编号',
+  `name` varchar(100) NOT NULL COMMENT '产品名称',
+  `no` varchar(20) NOT NULL COMMENT '产品编码',
+  `unit` tinyint DEFAULT NULL COMMENT '单位',
+  `price` decimal(24,6) DEFAULT '0.000000' COMMENT '价格，单位：元',
+  `status` tinyint NOT NULL DEFAULT '1' COMMENT '状态',
+  `category_id` bigint NOT NULL COMMENT '产品分类编号',
+  `description` varchar(100) DEFAULT NULL COMMENT '产品描述',
+  `owner_user_id` bigint NOT NULL COMMENT '负责人的用户编号',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='CRM 产品表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for crm_product_category
+DROP TABLE IF EXISTS `crm_product_category`;
+CREATE TABLE `crm_product_category` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '分类编号',
+  `name` varchar(100) NOT NULL COMMENT '分类名称',
+  `parent_id` bigint NOT NULL COMMENT '父级编号',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='CRM 产品分类表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for crm_receivable
+DROP TABLE IF EXISTS `crm_receivable`;
+CREATE TABLE `crm_receivable` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT 'ID',
+  `no` varchar(100) NOT NULL COMMENT '回款编号',
+  `plan_id` bigint DEFAULT NULL COMMENT '回款计划ID',
+  `customer_id` bigint NOT NULL COMMENT '客户ID',
+  `contract_id` bigint NOT NULL COMMENT '合同ID',
+  `owner_user_id` bigint DEFAULT NULL COMMENT '负责人的用户编号',
+  `audit_status` tinyint NOT NULL COMMENT '审批状态',
+  `process_instance_id` varchar(64) DEFAULT NULL COMMENT '工作流编号',
+  `return_time` datetime DEFAULT NULL COMMENT '回款日期',
+  `return_type` int DEFAULT NULL COMMENT '回款方式',
+  `price` decimal(24,6) NOT NULL COMMENT '回款金额',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_owner_audit_id` (`owner_user_id`,`audit_status`,`id`) USING BTREE,
+  KEY `idx_contract_audit` (`contract_id`,`audit_status`) USING BTREE,
+  KEY `idx_no` (`no`) USING BTREE,
+  KEY `idx_customer_id` (`customer_id`) USING BTREE,
+  KEY `idx_plan_id` (`plan_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='CRM 回款表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for crm_receivable_plan
+DROP TABLE IF EXISTS `crm_receivable_plan`;
+CREATE TABLE `crm_receivable_plan` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT 'ID',
+  `period` bigint NOT NULL COMMENT '期数',
+  `customer_id` bigint NOT NULL COMMENT '客户编号',
+  `contract_id` bigint NOT NULL COMMENT '合同编号',
+  `owner_user_id` bigint DEFAULT NULL COMMENT '负责人编号',
+  `receivable_id` bigint DEFAULT NULL COMMENT '回款编号',
+  `return_time` datetime DEFAULT NULL COMMENT '计划回款日期',
+  `return_type` tinyint DEFAULT NULL COMMENT '计划还款方式',
+  `price` decimal(24,6) NOT NULL COMMENT '计划回款金额',
+  `remind_days` bigint DEFAULT NULL COMMENT '提前几天提醒',
+  `remind_time` datetime DEFAULT NULL COMMENT '提醒日期',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_contract_id_period` (`contract_id`,`period`) USING BTREE,
+  KEY `idx_customer_contract_period` (`customer_id`,`contract_id`,`period`) USING BTREE,
+  KEY `idx_receivable_remind_time` (`receivable_id`,`remind_time`) USING BTREE,
+  KEY `idx_receivable_return_time` (`receivable_id`,`return_time`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='CRM 回款计划表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for erp_account
+DROP TABLE IF EXISTS `erp_account`;
+CREATE TABLE `erp_account` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '结算账户编号',
+  `name` varchar(255) NOT NULL COMMENT '账户名称',
+  `no` varchar(50) DEFAULT NULL COMMENT '账户编码',
+  `remark` varchar(255) DEFAULT NULL COMMENT '备注',
+  `status` tinyint NOT NULL COMMENT '开启状态',
+  `sort` int NOT NULL COMMENT '排序',
+  `default_status` bit(1) DEFAULT b'0' COMMENT '是否默认',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id` DESC) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ERP 结算账户' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for erp_customer
+DROP TABLE IF EXISTS `erp_customer`;
+CREATE TABLE `erp_customer` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '客户编号',
+  `name` varchar(255) NOT NULL COMMENT '客户名称',
+  `contact` varchar(100) DEFAULT NULL COMMENT '联系人',
+  `mobile` varchar(30) DEFAULT NULL COMMENT '手机号码',
+  `telephone` varchar(30) DEFAULT NULL COMMENT '联系电话',
+  `email` varchar(50) DEFAULT NULL COMMENT '电子邮箱',
+  `fax` varchar(30) DEFAULT NULL COMMENT '传真',
+  `remark` varchar(255) DEFAULT NULL COMMENT '备注',
+  `status` tinyint NOT NULL COMMENT '开启状态',
+  `sort` int NOT NULL COMMENT '排序',
+  `tax_no` varchar(50) DEFAULT NULL COMMENT '纳税人识别号',
+  `tax_percent` decimal(24,6) DEFAULT NULL COMMENT '税率',
+  `bank_name` varchar(50) DEFAULT NULL COMMENT '开户行',
+  `bank_account` varchar(50) DEFAULT NULL COMMENT '开户账号',
+  `bank_address` varchar(50) DEFAULT NULL COMMENT '开户地址',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id` DESC) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ERP 客户表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for erp_finance_payment
+DROP TABLE IF EXISTS `erp_finance_payment`;
+CREATE TABLE `erp_finance_payment` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `no` varchar(255) NOT NULL COMMENT '付款单号',
+  `status` tinyint NOT NULL COMMENT '状态',
+  `payment_time` datetime NOT NULL COMMENT '付款时间',
+  `finance_user_id` bigint DEFAULT NULL COMMENT '财务人员编号',
+  `supplier_id` bigint NOT NULL COMMENT '供应商编号',
+  `account_id` bigint NOT NULL COMMENT '付款账户编号',
+  `total_price` decimal(24,6) NOT NULL COMMENT '合计价格，单位：元',
+  `discount_price` decimal(24,6) NOT NULL COMMENT '优惠金额，单位：元',
+  `payment_price` decimal(24,6) NOT NULL COMMENT '实付金额，单位：分',
+  `remark` varchar(1024) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_no` (`no`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ERP 付款单表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for erp_finance_payment_item
+DROP TABLE IF EXISTS `erp_finance_payment_item`;
+CREATE TABLE `erp_finance_payment_item` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `payment_id` bigint NOT NULL COMMENT '付款单编号',
+  `biz_type` tinyint NOT NULL COMMENT '业务类型',
+  `biz_id` bigint NOT NULL COMMENT '业务编号',
+  `biz_no` varchar(255) NOT NULL COMMENT '业务单号',
+  `total_price` decimal(24,6) NOT NULL COMMENT '应付欠款，单位：分',
+  `paid_price` decimal(24,6) NOT NULL COMMENT '已付欠款，单位：分',
+  `payment_price` decimal(24,6) NOT NULL COMMENT '本次付款，单位：分',
+  `remark` varchar(1024) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_payment_id` (`payment_id`) USING BTREE,
+  KEY `idx_biz_no` (`biz_no`) USING BTREE,
+  KEY `idx_biz_id_biz_type` (`biz_id`,`biz_type`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ERP 付款项表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for erp_finance_receipt
+DROP TABLE IF EXISTS `erp_finance_receipt`;
+CREATE TABLE `erp_finance_receipt` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `no` varchar(255) NOT NULL COMMENT '收款单号',
+  `status` tinyint NOT NULL COMMENT '状态',
+  `receipt_time` datetime NOT NULL COMMENT '收款时间',
+  `finance_user_id` bigint DEFAULT NULL COMMENT '财务人员编号',
+  `customer_id` bigint NOT NULL COMMENT '客户编号',
+  `account_id` bigint NOT NULL COMMENT '收款账户编号',
+  `total_price` decimal(24,6) NOT NULL COMMENT '合计价格，单位：元',
+  `discount_price` decimal(24,6) NOT NULL COMMENT '优惠金额，单位：元',
+  `receipt_price` decimal(24,6) NOT NULL COMMENT '实收金额，单位：分',
+  `remark` varchar(1024) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_no` (`no`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ERP 收款单表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for erp_finance_receipt_item
+DROP TABLE IF EXISTS `erp_finance_receipt_item`;
+CREATE TABLE `erp_finance_receipt_item` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `receipt_id` bigint NOT NULL COMMENT '收款单编号',
+  `biz_type` tinyint NOT NULL COMMENT '业务类型',
+  `biz_id` bigint NOT NULL COMMENT '业务编号',
+  `biz_no` varchar(255) NOT NULL COMMENT '业务单号',
+  `total_price` decimal(24,6) NOT NULL COMMENT '应收金额，单位：分',
+  `receipted_price` decimal(24,6) NOT NULL COMMENT '已收金额，单位：分',
+  `receipt_price` decimal(24,6) NOT NULL COMMENT '本次收款，单位：分',
+  `remark` varchar(1024) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_receipt_id` (`receipt_id`) USING BTREE,
+  KEY `idx_biz_no` (`biz_no`) USING BTREE,
+  KEY `idx_biz_id_biz_type` (`biz_id`,`biz_type`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ERP 收款项表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for erp_product
+DROP TABLE IF EXISTS `erp_product`;
+CREATE TABLE `erp_product` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '产品编号',
+  `name` varchar(100) NOT NULL COMMENT '产品名称',
+  `bar_code` varchar(50) NOT NULL COMMENT '产品条码',
+  `category_id` bigint NOT NULL COMMENT '产品分类编号',
+  `unit_id` int NOT NULL COMMENT '单位编号',
+  `status` tinyint NOT NULL COMMENT '产品状态',
+  `standard` varchar(100) DEFAULT NULL COMMENT '产品规格',
+  `remark` varchar(500) DEFAULT NULL COMMENT '产品备注',
+  `expiry_day` int DEFAULT NULL COMMENT '保质期天数',
+  `weight` decimal(24,6) DEFAULT NULL COMMENT '基础重量（kg）',
+  `purchase_price` decimal(24,6) DEFAULT NULL COMMENT '采购价格，单位：元',
+  `sale_price` decimal(24,6) DEFAULT NULL COMMENT '销售价格，单位：元',
+  `min_price` decimal(24,6) DEFAULT NULL COMMENT '最低价格，单位：元',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_category_id` (`category_id`) USING BTREE,
+  KEY `idx_unit_id` (`unit_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ERP 产品表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for erp_product_category
+DROP TABLE IF EXISTS `erp_product_category`;
+CREATE TABLE `erp_product_category` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '分类编号',
+  `parent_id` bigint NOT NULL COMMENT '父分类编号',
+  `name` varchar(255) NOT NULL COMMENT '分类名称',
+  `code` varchar(100) NOT NULL COMMENT '分类编码',
+  `sort` int DEFAULT '0' COMMENT '分类排序',
+  `status` tinyint NOT NULL COMMENT '开启状态',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_parent_id_name` (`parent_id`,`name`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ERP 产品分类' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for erp_product_unit
+DROP TABLE IF EXISTS `erp_product_unit`;
+CREATE TABLE `erp_product_unit` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '单位编号',
+  `name` varchar(50) NOT NULL COMMENT '单位名字',
+  `status` tinyint NOT NULL COMMENT '单位状态',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ERP 产品单位表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for erp_purchase_in
+DROP TABLE IF EXISTS `erp_purchase_in`;
+CREATE TABLE `erp_purchase_in` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `no` varchar(255) NOT NULL COMMENT '采购入库编号',
+  `status` tinyint NOT NULL COMMENT '采购状态',
+  `supplier_id` bigint NOT NULL COMMENT '供应商编号',
+  `account_id` bigint NOT NULL COMMENT '结算账户编号',
+  `in_time` datetime NOT NULL COMMENT '入库时间',
+  `order_id` bigint NOT NULL COMMENT '采购订单编号',
+  `order_no` varchar(255) NOT NULL COMMENT '采购订单号',
+  `total_count` decimal(24,6) NOT NULL COMMENT '合计数量',
+  `total_price` decimal(24,6) NOT NULL COMMENT '合计价格，单位：元',
+  `payment_price` decimal(24,6) NOT NULL DEFAULT '0.000000' COMMENT '已付款金额，单位：元',
+  `total_product_price` decimal(24,6) NOT NULL COMMENT '合计产品价格，单位：元',
+  `total_tax_price` decimal(24,6) NOT NULL COMMENT '合计税额，单位：元',
+  `discount_percent` decimal(24,6) NOT NULL COMMENT '优惠率，百分比',
+  `discount_price` decimal(24,6) NOT NULL COMMENT '优惠金额，单位：元',
+  `other_price` decimal(24,6) NOT NULL DEFAULT '0.000000' COMMENT '其它金额，单位：元',
+  `file_url` varchar(512) DEFAULT NULL COMMENT '附件地址',
+  `remark` varchar(1024) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `no` (`no`) USING BTREE,
+  KEY `idx_order_id` (`order_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ERP 采购入库表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for erp_purchase_in_items
+DROP TABLE IF EXISTS `erp_purchase_in_items`;
+CREATE TABLE `erp_purchase_in_items` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `in_id` bigint NOT NULL COMMENT '采购入库编号',
+  `order_item_id` bigint NOT NULL COMMENT '采购订单项编号',
+  `warehouse_id` bigint NOT NULL COMMENT '仓库编号',
+  `product_id` bigint NOT NULL COMMENT '产品编号',
+  `product_unit_id` bigint NOT NULL COMMENT '产品单位单位',
+  `product_price` decimal(24,6) NOT NULL COMMENT '产品单价',
+  `count` decimal(24,6) NOT NULL COMMENT '数量',
+  `total_price` decimal(24,6) NOT NULL COMMENT '总价',
+  `tax_percent` decimal(24,6) DEFAULT NULL COMMENT '税率，百分比',
+  `tax_price` decimal(24,6) DEFAULT NULL COMMENT '税额，单位：元',
+  `remark` varchar(1024) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_in_id_order_item_id` (`in_id`,`order_item_id`) USING BTREE,
+  KEY `idx_product_id_warehouse_id_in_id` (`product_id`,`warehouse_id`,`in_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ERP 销售入库项表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for erp_purchase_order
+DROP TABLE IF EXISTS `erp_purchase_order`;
+CREATE TABLE `erp_purchase_order` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `no` varchar(255) NOT NULL COMMENT '采购单编号',
+  `status` tinyint NOT NULL COMMENT '采购状态',
+  `supplier_id` bigint NOT NULL COMMENT '供应商编号',
+  `account_id` bigint DEFAULT NULL COMMENT '结算账户编号',
+  `order_time` datetime NOT NULL COMMENT '采购时间',
+  `total_count` decimal(24,6) NOT NULL COMMENT '合计数量',
+  `total_price` decimal(24,6) NOT NULL COMMENT '合计价格，单位：元',
+  `total_product_price` decimal(24,6) NOT NULL COMMENT '合计产品价格，单位：元',
+  `total_tax_price` decimal(24,6) NOT NULL COMMENT '合计税额，单位：元',
+  `discount_percent` decimal(24,6) NOT NULL COMMENT '优惠率，百分比',
+  `discount_price` decimal(24,6) NOT NULL COMMENT '优惠金额，单位：元',
+  `deposit_price` decimal(24,6) NOT NULL DEFAULT '0.000000' COMMENT '定金金额，单位：元',
+  `file_url` varchar(512) DEFAULT NULL COMMENT '附件地址',
+  `remark` varchar(1024) DEFAULT NULL COMMENT '备注',
+  `in_count` decimal(24,6) NOT NULL DEFAULT '0.000000' COMMENT '采购入库数量',
+  `return_count` decimal(24,6) NOT NULL DEFAULT '0.000000' COMMENT '采购退货数量',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `idx_no` (`no`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ERP 采购订单表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for erp_purchase_order_items
+DROP TABLE IF EXISTS `erp_purchase_order_items`;
+CREATE TABLE `erp_purchase_order_items` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `order_id` bigint NOT NULL COMMENT '采购订单编号',
+  `product_id` bigint NOT NULL COMMENT '产品编号',
+  `product_unit_id` bigint NOT NULL COMMENT '产品单位单位',
+  `product_price` decimal(24,6) NOT NULL COMMENT '产品单价',
+  `count` decimal(24,6) NOT NULL COMMENT '数量',
+  `total_price` decimal(24,6) NOT NULL COMMENT '总价',
+  `tax_percent` decimal(24,6) DEFAULT NULL COMMENT '税率，百分比',
+  `tax_price` decimal(24,6) DEFAULT NULL COMMENT '税额，单位：元',
+  `remark` varchar(1024) DEFAULT NULL COMMENT '备注',
+  `in_count` decimal(24,6) NOT NULL DEFAULT '0.000000' COMMENT '采购入库数量',
+  `return_count` decimal(24,6) NOT NULL DEFAULT '0.000000' COMMENT '采购退货数量',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_order_id` (`order_id`) USING BTREE,
+  KEY `idx_product_id_order_id` (`product_id`,`order_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ERP 采购订单项表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for erp_purchase_return
+DROP TABLE IF EXISTS `erp_purchase_return`;
+CREATE TABLE `erp_purchase_return` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `no` varchar(255) NOT NULL COMMENT '采购退货编号',
+  `status` tinyint NOT NULL COMMENT '退货状态',
+  `supplier_id` bigint NOT NULL COMMENT '供应商编号',
+  `account_id` bigint NOT NULL COMMENT '结算账户编号',
+  `return_time` datetime NOT NULL COMMENT '退货时间',
+  `order_id` bigint NOT NULL COMMENT '采购订单编号',
+  `order_no` varchar(255) NOT NULL COMMENT '采购订单号',
+  `total_count` decimal(24,6) NOT NULL COMMENT '合计数量',
+  `total_price` decimal(24,6) NOT NULL COMMENT '合计价格，单位：元',
+  `refund_price` decimal(24,6) NOT NULL DEFAULT '0.000000' COMMENT '已退款金额，单位：元',
+  `total_product_price` decimal(24,6) NOT NULL COMMENT '合计产品价格，单位：元',
+  `total_tax_price` decimal(24,6) NOT NULL COMMENT '合计税额，单位：元',
+  `discount_percent` decimal(24,6) NOT NULL COMMENT '优惠率，百分比',
+  `discount_price` decimal(24,6) NOT NULL COMMENT '优惠金额，单位：元',
+  `other_price` decimal(24,6) NOT NULL DEFAULT '0.000000' COMMENT '其它金额，单位：元',
+  `file_url` varchar(512) DEFAULT NULL COMMENT '附件地址',
+  `remark` varchar(1024) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `idx_no` (`no`) USING BTREE,
+  KEY `idx_order_id` (`order_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ERP 采购退货表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for erp_purchase_return_items
+DROP TABLE IF EXISTS `erp_purchase_return_items`;
+CREATE TABLE `erp_purchase_return_items` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `return_id` bigint NOT NULL COMMENT '采购退货编号',
+  `order_item_id` bigint NOT NULL COMMENT '采购订单项编号',
+  `warehouse_id` bigint NOT NULL COMMENT '仓库编号',
+  `product_id` bigint NOT NULL COMMENT '产品编号',
+  `product_unit_id` bigint NOT NULL COMMENT '产品单位单位',
+  `product_price` decimal(24,6) NOT NULL COMMENT '产品单价',
+  `count` decimal(24,6) NOT NULL COMMENT '数量',
+  `total_price` decimal(24,6) NOT NULL COMMENT '总价',
+  `tax_percent` decimal(24,6) DEFAULT NULL COMMENT '税率，百分比',
+  `tax_price` decimal(24,6) DEFAULT NULL COMMENT '税额，单位：元',
+  `remark` varchar(1024) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_return_id_order_item_id` (`return_id`,`order_item_id`) USING BTREE,
+  KEY `idx_product_id_warehouse_id_return_id` (`product_id`,`warehouse_id`,`return_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ERP 采购退货项表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for erp_sale_order
+DROP TABLE IF EXISTS `erp_sale_order`;
+CREATE TABLE `erp_sale_order` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `no` varchar(255) NOT NULL COMMENT '销售单编号',
+  `status` tinyint NOT NULL COMMENT '销售状态',
+  `customer_id` bigint NOT NULL COMMENT '客户编号',
+  `account_id` bigint DEFAULT NULL COMMENT '结算账户编号',
+  `sale_user_id` bigint DEFAULT NULL COMMENT '销售用户编号',
+  `order_time` datetime NOT NULL COMMENT '下单时间',
+  `total_count` decimal(24,6) NOT NULL DEFAULT '0.000000' COMMENT '合计数量',
+  `total_price` decimal(24,6) NOT NULL COMMENT '合计价格，单位：元',
+  `total_product_price` decimal(24,6) NOT NULL COMMENT '合计产品价格，单位：元',
+  `total_tax_price` decimal(24,6) NOT NULL COMMENT '合计税额，单位：元',
+  `discount_percent` decimal(24,6) NOT NULL COMMENT '优惠率，百分比',
+  `discount_price` decimal(24,6) NOT NULL COMMENT '优惠金额，单位：元',
+  `deposit_price` decimal(24,6) NOT NULL DEFAULT '0.000000' COMMENT '定金金额，单位：元',
+  `file_url` varchar(512) DEFAULT NULL COMMENT '附件地址',
+  `remark` varchar(1024) DEFAULT NULL COMMENT '备注',
+  `out_count` decimal(24,6) NOT NULL DEFAULT '0.000000' COMMENT '销售出库数量',
+  `return_count` decimal(24,6) NOT NULL DEFAULT '0.000000' COMMENT '销售退货数量',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `idx_no` (`no`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ERP 销售订单表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for erp_sale_order_items
+DROP TABLE IF EXISTS `erp_sale_order_items`;
+CREATE TABLE `erp_sale_order_items` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `order_id` bigint NOT NULL COMMENT '销售订单编号',
+  `product_id` bigint NOT NULL COMMENT '产品编号',
+  `product_unit_id` bigint NOT NULL COMMENT '产品单位单位',
+  `product_price` decimal(24,6) DEFAULT NULL COMMENT '产品单价',
+  `count` decimal(24,6) NOT NULL COMMENT '数量',
+  `total_price` decimal(24,6) DEFAULT NULL COMMENT '总价',
+  `tax_percent` decimal(24,6) DEFAULT NULL COMMENT '税率，百分比',
+  `tax_price` decimal(24,6) DEFAULT NULL COMMENT '税额，单位：元',
+  `remark` varchar(1024) DEFAULT NULL COMMENT '备注',
+  `out_count` decimal(24,6) NOT NULL DEFAULT '0.000000' COMMENT '销售出库数量',
+  `return_count` decimal(24,6) NOT NULL DEFAULT '0.000000' COMMENT '销售退货数量',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_order_id` (`order_id`) USING BTREE,
+  KEY `idx_product_id_order_id` (`product_id`,`order_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ERP 销售订单项表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for erp_sale_out
+DROP TABLE IF EXISTS `erp_sale_out`;
+CREATE TABLE `erp_sale_out` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `no` varchar(255) NOT NULL COMMENT '销售出库编号',
+  `status` tinyint NOT NULL COMMENT '出库状态',
+  `customer_id` bigint NOT NULL COMMENT '客户编号',
+  `account_id` bigint NOT NULL COMMENT '结算账户编号',
+  `sale_user_id` bigint DEFAULT NULL COMMENT '销售用户编号',
+  `out_time` datetime NOT NULL COMMENT '出库时间',
+  `order_id` bigint NOT NULL COMMENT '销售订单编号',
+  `order_no` varchar(255) NOT NULL COMMENT '销售订单号',
+  `total_count` decimal(24,6) NOT NULL COMMENT '合计数量',
+  `total_price` decimal(24,6) NOT NULL COMMENT '合计价格，单位：元',
+  `receipt_price` decimal(24,6) NOT NULL DEFAULT '0.000000' COMMENT '已收款金额，单位：元',
+  `total_product_price` decimal(24,6) NOT NULL COMMENT '合计产品价格，单位：元',
+  `total_tax_price` decimal(24,6) NOT NULL COMMENT '合计税额，单位：元',
+  `discount_percent` decimal(24,6) NOT NULL COMMENT '优惠率，百分比',
+  `discount_price` decimal(24,6) NOT NULL COMMENT '优惠金额，单位：元',
+  `other_price` decimal(24,6) NOT NULL DEFAULT '0.000000' COMMENT '其它金额，单位：元',
+  `file_url` varchar(512) DEFAULT NULL COMMENT '附件地址',
+  `remark` varchar(1024) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `no` (`no`) USING BTREE,
+  KEY `idx_order_id` (`order_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ERP 销售出库表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for erp_sale_out_items
+DROP TABLE IF EXISTS `erp_sale_out_items`;
+CREATE TABLE `erp_sale_out_items` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `out_id` bigint NOT NULL COMMENT '销售出库编号',
+  `order_item_id` bigint NOT NULL COMMENT '销售订单项编号',
+  `warehouse_id` bigint NOT NULL COMMENT '仓库编号',
+  `product_id` bigint NOT NULL COMMENT '产品编号',
+  `product_unit_id` bigint NOT NULL COMMENT '产品单位单位',
+  `product_price` decimal(24,6) NOT NULL COMMENT '产品单价',
+  `count` decimal(24,6) NOT NULL COMMENT '数量',
+  `total_price` decimal(24,6) NOT NULL COMMENT '总价',
+  `tax_percent` decimal(24,6) DEFAULT NULL COMMENT '税率，百分比',
+  `tax_price` decimal(24,6) DEFAULT NULL COMMENT '税额，单位：元',
+  `remark` varchar(1024) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_out_id_order_item_id` (`out_id`,`order_item_id`) USING BTREE,
+  KEY `idx_product_id_warehouse_id_out_id` (`product_id`,`warehouse_id`,`out_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ERP 销售出库项表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for erp_sale_return
+DROP TABLE IF EXISTS `erp_sale_return`;
+CREATE TABLE `erp_sale_return` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `no` varchar(255) NOT NULL COMMENT '销售退货编号',
+  `status` tinyint NOT NULL COMMENT '退货状态',
+  `customer_id` bigint NOT NULL COMMENT '客户编号',
+  `account_id` bigint NOT NULL COMMENT '结算账户编号',
+  `sale_user_id` bigint DEFAULT NULL COMMENT '销售用户编号',
+  `return_time` datetime NOT NULL COMMENT '退货时间',
+  `order_id` bigint NOT NULL COMMENT '销售订单编号',
+  `order_no` varchar(255) NOT NULL COMMENT '销售订单号',
+  `total_count` decimal(24,6) NOT NULL COMMENT '合计数量',
+  `total_price` decimal(24,6) NOT NULL COMMENT '合计价格，单位：元',
+  `refund_price` decimal(24,6) NOT NULL DEFAULT '0.000000' COMMENT '已退款金额，单位：元',
+  `total_product_price` decimal(24,6) NOT NULL COMMENT '合计产品价格，单位：元',
+  `total_tax_price` decimal(24,6) NOT NULL COMMENT '合计税额，单位：元',
+  `discount_percent` decimal(24,6) NOT NULL COMMENT '优惠率，百分比',
+  `discount_price` decimal(24,6) NOT NULL COMMENT '优惠金额，单位：元',
+  `other_price` decimal(24,6) NOT NULL DEFAULT '0.000000' COMMENT '其它金额，单位：元',
+  `file_url` varchar(512) DEFAULT NULL COMMENT '附件地址',
+  `remark` varchar(1024) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `idx_no` (`no`) USING BTREE,
+  KEY `idx_order_id` (`order_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ERP 销售退货表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for erp_sale_return_items
+DROP TABLE IF EXISTS `erp_sale_return_items`;
+CREATE TABLE `erp_sale_return_items` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `return_id` bigint NOT NULL COMMENT '销售退货编号',
+  `order_item_id` bigint NOT NULL COMMENT '销售订单项编号',
+  `warehouse_id` bigint NOT NULL COMMENT '仓库编号',
+  `product_id` bigint NOT NULL COMMENT '产品编号',
+  `product_unit_id` bigint NOT NULL COMMENT '产品单位单位',
+  `product_price` decimal(24,6) NOT NULL COMMENT '产品单价',
+  `count` decimal(24,6) NOT NULL COMMENT '数量',
+  `total_price` decimal(24,6) NOT NULL COMMENT '总价',
+  `tax_percent` decimal(24,6) DEFAULT NULL COMMENT '税率，百分比',
+  `tax_price` decimal(24,6) DEFAULT NULL COMMENT '税额，单位：元',
+  `remark` varchar(1024) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_return_id_order_item_id` (`return_id`,`order_item_id`) USING BTREE,
+  KEY `idx_product_id_warehouse_id_return_id` (`product_id`,`warehouse_id`,`return_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ERP 销售退货项表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for erp_stock
+DROP TABLE IF EXISTS `erp_stock`;
+CREATE TABLE `erp_stock` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `product_id` bigint NOT NULL COMMENT '产品编号',
+  `warehouse_id` bigint NOT NULL COMMENT '仓库编号',
+  `count` decimal(24,6) NOT NULL COMMENT '库存数量',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_product_id_warehouse_id` (`product_id`,`warehouse_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ERP 产品库存表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for erp_stock_check
+DROP TABLE IF EXISTS `erp_stock_check`;
+CREATE TABLE `erp_stock_check` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '盘点编号',
+  `no` varchar(255) NOT NULL COMMENT '盘点单号',
+  `check_time` datetime NOT NULL COMMENT '盘点时间',
+  `total_count` decimal(24,6) NOT NULL COMMENT '合计数量',
+  `total_price` decimal(24,6) NOT NULL COMMENT '合计金额，单位：元',
+  `status` tinyint NOT NULL COMMENT '状态',
+  `remark` varchar(255) DEFAULT NULL COMMENT '备注',
+  `file_url` varchar(255) DEFAULT NULL COMMENT '附件 URL',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_no` (`no`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ERP 库存盘点单表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for erp_stock_check_item
+DROP TABLE IF EXISTS `erp_stock_check_item`;
+CREATE TABLE `erp_stock_check_item` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '盘点项编号',
+  `check_id` bigint NOT NULL COMMENT '盘点编号',
+  `warehouse_id` bigint NOT NULL COMMENT '仓库编号',
+  `product_id` bigint NOT NULL COMMENT '产品编号',
+  `product_unit_id` bigint NOT NULL COMMENT '产品单位编号',
+  `product_price` decimal(24,6) DEFAULT NULL COMMENT '产品单价',
+  `stock_count` decimal(24,6) NOT NULL COMMENT '账面数量（当前库存）',
+  `actual_count` decimal(24,6) NOT NULL COMMENT '实际数量（实际库存）',
+  `count` decimal(24,6) NOT NULL COMMENT '盈亏数量',
+  `total_price` decimal(24,6) DEFAULT NULL COMMENT '合计金额，单位：元',
+  `remark` varchar(255) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_check_id` (`check_id`) USING BTREE,
+  KEY `idx_product_id_warehouse_id_check_id` (`product_id`,`warehouse_id`,`check_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ERP 库存盘点项表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for erp_stock_in
+DROP TABLE IF EXISTS `erp_stock_in`;
+CREATE TABLE `erp_stock_in` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '入库编号',
+  `no` varchar(255) NOT NULL COMMENT '入库单号',
+  `supplier_id` bigint DEFAULT NULL COMMENT '供应商编号',
+  `in_time` datetime NOT NULL COMMENT '入库时间',
+  `total_count` decimal(24,6) NOT NULL COMMENT '合计数量',
+  `total_price` decimal(24,6) NOT NULL COMMENT '合计金额，单位：元',
+  `status` tinyint NOT NULL COMMENT '状态',
+  `remark` varchar(255) DEFAULT NULL COMMENT '备注',
+  `file_url` varchar(255) DEFAULT NULL COMMENT '附件 URL',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_no` (`no`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ERP 其它入库单表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for erp_stock_in_item
+DROP TABLE IF EXISTS `erp_stock_in_item`;
+CREATE TABLE `erp_stock_in_item` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '入库项编号',
+  `in_id` bigint NOT NULL COMMENT '入库编号',
+  `warehouse_id` bigint NOT NULL COMMENT '仓库编号',
+  `product_id` bigint NOT NULL COMMENT '产品编号',
+  `product_unit_id` bigint NOT NULL COMMENT '产品单位编号',
+  `product_price` decimal(24,6) DEFAULT NULL COMMENT '产品单价',
+  `count` decimal(24,6) NOT NULL COMMENT '产品数量',
+  `total_price` decimal(24,6) DEFAULT NULL COMMENT '合计金额，单位：元',
+  `remark` varchar(255) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_in_id` (`in_id`) USING BTREE,
+  KEY `idx_product_id_warehouse_id_in_id` (`product_id`,`warehouse_id`,`in_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ERP 其它入库单项表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for erp_stock_move
+DROP TABLE IF EXISTS `erp_stock_move`;
+CREATE TABLE `erp_stock_move` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '调拨编号',
+  `no` varchar(255) NOT NULL COMMENT '调拨单号',
+  `move_time` datetime NOT NULL COMMENT '调拨时间',
+  `total_count` decimal(24,6) NOT NULL COMMENT '合计数量',
+  `total_price` decimal(24,6) NOT NULL COMMENT '合计金额，单位：元',
+  `status` tinyint NOT NULL COMMENT '状态',
+  `remark` varchar(255) DEFAULT NULL COMMENT '备注',
+  `file_url` varchar(255) DEFAULT NULL COMMENT '附件 URL',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_no` (`no`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ERP 库存调拨单表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for erp_stock_move_item
+DROP TABLE IF EXISTS `erp_stock_move_item`;
+CREATE TABLE `erp_stock_move_item` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '调拨项编号',
+  `move_id` bigint NOT NULL COMMENT '调拨编号',
+  `from_warehouse_id` bigint NOT NULL COMMENT '调出仓库编号',
+  `to_warehouse_id` bigint NOT NULL COMMENT '调入仓库编号',
+  `product_id` bigint NOT NULL COMMENT '产品编号',
+  `product_unit_id` bigint NOT NULL COMMENT '产品单位编号',
+  `product_price` decimal(24,6) DEFAULT NULL COMMENT '产品单价',
+  `count` decimal(24,6) NOT NULL COMMENT '产品数量',
+  `total_price` decimal(24,6) DEFAULT NULL COMMENT '合计金额，单位：元',
+  `remark` varchar(255) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_move_id` (`move_id`) USING BTREE,
+  KEY `idx_product_id_from_warehouse_id_move_id` (`product_id`,`from_warehouse_id`,`move_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ERP 库存调拨项表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for erp_stock_out
+DROP TABLE IF EXISTS `erp_stock_out`;
+CREATE TABLE `erp_stock_out` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '出库编号',
+  `no` varchar(255) NOT NULL COMMENT '出库单号',
+  `customer_id` bigint DEFAULT NULL COMMENT '客户编号',
+  `out_time` datetime NOT NULL COMMENT '出库时间',
+  `total_count` decimal(24,6) NOT NULL COMMENT '合计数量',
+  `total_price` decimal(24,6) NOT NULL COMMENT '合计金额，单位：元',
+  `status` tinyint NOT NULL COMMENT '状态',
+  `remark` varchar(255) DEFAULT NULL COMMENT '备注',
+  `file_url` varchar(255) DEFAULT NULL COMMENT '附件 URL',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_no` (`no`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ERP 其它入库单表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for erp_stock_out_item
+DROP TABLE IF EXISTS `erp_stock_out_item`;
+CREATE TABLE `erp_stock_out_item` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '出库项编号',
+  `out_id` bigint NOT NULL COMMENT '出库编号',
+  `warehouse_id` bigint NOT NULL COMMENT '仓库编号',
+  `product_id` bigint NOT NULL COMMENT '产品编号',
+  `product_unit_id` bigint NOT NULL COMMENT '产品单位编号',
+  `product_price` decimal(24,6) DEFAULT NULL COMMENT '产品单价',
+  `count` decimal(24,6) NOT NULL COMMENT '产品数量',
+  `total_price` decimal(24,6) DEFAULT NULL COMMENT '合计金额，单位：元',
+  `remark` varchar(255) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_out_id` (`out_id`) USING BTREE,
+  KEY `idx_product_id_warehouse_id_out_id` (`product_id`,`warehouse_id`,`out_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ERP 其它出库单项表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for erp_stock_record
+DROP TABLE IF EXISTS `erp_stock_record`;
+CREATE TABLE `erp_stock_record` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `product_id` bigint NOT NULL COMMENT '产品编号',
+  `warehouse_id` bigint NOT NULL COMMENT '仓库编号',
+  `count` decimal(24,6) NOT NULL COMMENT '出入库数量',
+  `total_count` decimal(24,6) NOT NULL COMMENT '总库存量',
+  `biz_type` tinyint NOT NULL COMMENT '业务类型',
+  `biz_id` bigint NOT NULL COMMENT '业务编号',
+  `biz_item_id` bigint NOT NULL COMMENT '业务项编号',
+  `biz_no` varchar(255) NOT NULL COMMENT '业务单号',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_product_id_warehouse_id` (`product_id`,`warehouse_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ERP 产品库存明细表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for erp_supplier
+DROP TABLE IF EXISTS `erp_supplier`;
+CREATE TABLE `erp_supplier` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '供应商编号',
+  `name` varchar(255) NOT NULL COMMENT '供应商名称',
+  `contact` varchar(100) DEFAULT NULL COMMENT '联系人',
+  `mobile` varchar(30) DEFAULT NULL COMMENT '手机号码',
+  `telephone` varchar(30) DEFAULT NULL COMMENT '联系电话',
+  `email` varchar(50) DEFAULT NULL COMMENT '电子邮箱',
+  `fax` varchar(30) DEFAULT NULL COMMENT '传真',
+  `remark` varchar(255) DEFAULT NULL COMMENT '备注',
+  `status` tinyint NOT NULL COMMENT '开启状态',
+  `sort` int NOT NULL COMMENT '排序',
+  `tax_no` varchar(50) DEFAULT NULL COMMENT '纳税人识别号',
+  `tax_percent` decimal(24,6) DEFAULT NULL COMMENT '税率',
+  `bank_name` varchar(50) DEFAULT NULL COMMENT '开户行',
+  `bank_account` varchar(50) DEFAULT NULL COMMENT '开户账号',
+  `bank_address` varchar(50) DEFAULT NULL COMMENT '开户地址',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id` DESC) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ERP 供应商表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for erp_warehouse
+DROP TABLE IF EXISTS `erp_warehouse`;
+CREATE TABLE `erp_warehouse` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '仓库编号',
+  `name` varchar(20) NOT NULL COMMENT '仓库名称',
+  `address` varchar(50) DEFAULT NULL COMMENT '仓库地址',
+  `sort` bigint NOT NULL COMMENT '排序',
+  `remark` varchar(100) DEFAULT NULL COMMENT '备注',
+  `principal` varchar(20) DEFAULT NULL COMMENT '负责人',
+  `warehouse_price` decimal(24,6) DEFAULT NULL COMMENT '仓储费，单位：元',
+  `truckage_price` decimal(24,6) DEFAULT NULL COMMENT '搬运费，单位：元',
+  `status` tinyint NOT NULL COMMENT '开启状态',
+  `default_status` bit(1) DEFAULT b'0' COMMENT '是否默认',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='ERP 仓库表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for im_channel
+DROP TABLE IF EXISTS `im_channel`;
+CREATE TABLE `im_channel` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(64) NOT NULL COMMENT '频道业务码；唯一',
+  `name` varchar(64) NOT NULL COMMENT '频道名称',
+  `avatar` varchar(512) DEFAULT NULL COMMENT '频道头像',
+  `sort` int NOT NULL DEFAULT '0' COMMENT '排序',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态；0 启用 1 停用',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_im_channel_code` (`code`,`tenant_id`,`deleted`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='IM 频道表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for im_channel_material
+DROP TABLE IF EXISTS `im_channel_material`;
+CREATE TABLE `im_channel_material` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `channel_id` bigint NOT NULL COMMENT '频道编号',
+  `type` tinyint NOT NULL COMMENT '内容类型；1 站内富文本 2 外链',
+  `title` varchar(128) NOT NULL COMMENT '标题',
+  `cover_url` varchar(512) DEFAULT NULL COMMENT '封面图',
+  `summary` varchar(255) DEFAULT NULL COMMENT '摘要',
+  `content` mediumtext COMMENT '正文；富文本 HTML',
+  `url` varchar(512) DEFAULT NULL COMMENT '跳转链接；为空时点击在客户端内置详情页拉 content；非空则跳 url',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_im_channel_material_channel` (`channel_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='IM 频道素材表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for im_channel_message
+DROP TABLE IF EXISTS `im_channel_message`;
+CREATE TABLE `im_channel_message` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `channel_id` bigint NOT NULL COMMENT '频道编号；冗余 im_channel_material.channel_id 便于检索',
+  `material_id` bigint NOT NULL COMMENT '关联素材编号',
+  `type` smallint NOT NULL COMMENT '消息类型',
+  `content` varchar(8192) DEFAULT NULL COMMENT '消息内容；推送 payload JSON 快照；不含富文本正文',
+  `receiver_user_ids` varchar(1024) DEFAULT NULL COMMENT '接收人编号列表；逗号分隔；为空表示全员',
+  `send_time` datetime NOT NULL COMMENT '发送时间',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_im_channel_message_channel_send` (`channel_id`,`send_time`) USING BTREE,
+  KEY `idx_im_channel_message_material` (`material_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='IM 频道消息表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for im_conversation_read
+DROP TABLE IF EXISTS `im_conversation_read`;
+CREATE TABLE `im_conversation_read` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `user_id` bigint NOT NULL COMMENT '用户编号',
+  `conversation_type` tinyint NOT NULL COMMENT '会话类型：1 私聊 2 群聊 3 频道',
+  `target_id` bigint NOT NULL COMMENT '目标编号：私聊为对端用户编号，群聊为群编号，频道为频道编号',
+  `message_id` bigint NOT NULL COMMENT '最大已读消息编号',
+  `read_time` datetime NOT NULL COMMENT '最近已读时间',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_im_conversation_read_user_target` (`tenant_id`,`user_id`,`conversation_type`,`target_id`) USING BTREE,
+  KEY `idx_im_conversation_read_target` (`conversation_type`,`target_id`,`message_id`) USING BTREE,
+  KEY `idx_sync` (`user_id`,`update_time`,`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='IM 会话读位置表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for im_face_pack
+DROP TABLE IF EXISTS `im_face_pack`;
+CREATE TABLE `im_face_pack` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `name` varchar(64) NOT NULL COMMENT '表情包名称',
+  `icon` varchar(512) DEFAULT NULL COMMENT '表情包图标（面板底部 tab 显示）',
+  `sort` int NOT NULL DEFAULT '0' COMMENT '排序',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态；参见 CommonStatusEnum',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_status_sort` (`status`,`sort`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='IM 表情包表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for im_face_pack_item
+DROP TABLE IF EXISTS `im_face_pack_item`;
+CREATE TABLE `im_face_pack_item` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `pack_id` bigint NOT NULL COMMENT '所属表情包编号',
+  `url` varchar(512) NOT NULL COMMENT '表情图 URL',
+  `name` varchar(64) DEFAULT NULL COMMENT '表情名（可选；如「狗头」「捂脸」）',
+  `width` int NOT NULL DEFAULT '0' COMMENT '渲染宽度（像素）',
+  `height` int NOT NULL DEFAULT '0' COMMENT '渲染高度（像素）',
+  `sort` int NOT NULL DEFAULT '0' COMMENT '排序',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态；参见 CommonStatusEnum',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='IM 表情包项表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for im_face_user_item
+DROP TABLE IF EXISTS `im_face_user_item`;
+CREATE TABLE `im_face_user_item` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `user_id` bigint NOT NULL COMMENT '所属用户编号',
+  `url` varchar(512) NOT NULL COMMENT '表情图 URL',
+  `name` varchar(64) DEFAULT NULL COMMENT '表情名（可选）',
+  `width` int NOT NULL DEFAULT '0' COMMENT '渲染宽度（像素）',
+  `height` int NOT NULL DEFAULT '0' COMMENT '渲染高度（像素）',
+  `sort` int NOT NULL DEFAULT '0' COMMENT '排序',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_im_face_user_item_user_url_deleted` (`user_id`,`url`,`deleted`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='IM 用户私有表情表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for im_friend
+DROP TABLE IF EXISTS `im_friend`;
+CREATE TABLE `im_friend` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `user_id` bigint NOT NULL COMMENT '用户编号',
+  `friend_user_id` bigint NOT NULL COMMENT '好友用户编号',
+  `silent` bit(1) DEFAULT b'0' COMMENT '是否免打扰',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '好友状态（0=正常，1=已解除）',
+  `add_time` datetime DEFAULT NULL COMMENT '添加好友时间',
+  `delete_time` datetime DEFAULT NULL COMMENT '删除好友时间',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  `display_name` varchar(64) DEFAULT '' COMMENT '好友展示备注（仅自己可见）',
+  `add_source` tinyint DEFAULT NULL COMMENT '添加来源；参见 ImFriendAddSourceEnum 枚举',
+  `pinned` bit(1) DEFAULT b'0' COMMENT '是否置顶联系人',
+  `blocked` bit(1) DEFAULT b'0' COMMENT '是否拉黑',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_im_friend_user_friend` (`user_id`,`friend_user_id`) USING BTREE,
+  KEY `idx_sync` (`user_id`,`update_time`,`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='IM 好友关系表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for im_friend_request
+DROP TABLE IF EXISTS `im_friend_request`;
+CREATE TABLE `im_friend_request` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `from_user_id` bigint NOT NULL COMMENT '发起方用户编号',
+  `to_user_id` bigint NOT NULL COMMENT '接收方用户编号',
+  `handle_result` tinyint NOT NULL DEFAULT '0' COMMENT '处理结果；0未处理；1同意；2拒绝',
+  `apply_content` varchar(255) DEFAULT NULL COMMENT '申请理由（发起方填写）',
+  `handle_content` varchar(255) DEFAULT NULL COMMENT '处理理由（接收方拒绝时可选填）',
+  `display_name` varchar(64) DEFAULT NULL COMMENT '发起方对接收方的备注；同意后写入 A 侧 im_friend.display_name',
+  `add_source` tinyint DEFAULT NULL COMMENT '添加来源；参见 ImFriendAddSourceEnum 枚举',
+  `handle_time` datetime DEFAULT NULL COMMENT '处理时间',
+  `creator` varchar(64) DEFAULT '',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updater` varchar(64) DEFAULT '',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `deleted` bit(1) NOT NULL DEFAULT b'0',
+  `tenant_id` bigint NOT NULL DEFAULT '0',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_im_friend_request` (`from_user_id`,`to_user_id`,`tenant_id`) USING BTREE,
+  KEY `idx_to_user_handle` (`to_user_id`,`handle_result`) USING BTREE,
+  KEY `idx_from_user` (`from_user_id`) USING BTREE,
+  KEY `idx_sync_from` (`from_user_id`,`update_time`,`id`) USING BTREE,
+  KEY `idx_sync_to` (`to_user_id`,`update_time`,`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='IM 好友申请记录表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for im_group
+DROP TABLE IF EXISTS `im_group`;
+CREATE TABLE `im_group` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `name` varchar(255) DEFAULT NULL COMMENT '群名称',
+  `owner_user_id` bigint NOT NULL COMMENT '群主用户编号',
+  `avatar` varchar(255) DEFAULT NULL COMMENT '群头像',
+  `notice` varchar(1024) DEFAULT NULL COMMENT '群公告',
+  `banned` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否封禁',
+  `banned_reason` varchar(255) DEFAULT NULL COMMENT '封禁原因',
+  `banned_time` datetime DEFAULT NULL COMMENT '封禁时间',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '群状态 0=正常 1=已解散',
+  `dissolved_time` datetime DEFAULT NULL COMMENT '解散时间',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  `pinned_message_ids` varchar(128) DEFAULT NULL COMMENT '群置顶消息编号列表，逗号分隔',
+  `muted_all` bit(1) DEFAULT b'0' COMMENT '是否全群禁言',
+  `join_approval` bit(1) NOT NULL DEFAULT b'0' COMMENT '进群是否需群主 / 管理员审批；false 自由进群，true 需审批',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='IM 群组表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for im_group_member
+DROP TABLE IF EXISTS `im_group_member`;
+CREATE TABLE `im_group_member` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `group_id` bigint NOT NULL COMMENT '群编号',
+  `user_id` bigint NOT NULL COMMENT '用户编号',
+  `display_user_name` varchar(255) DEFAULT NULL COMMENT '组内显示名',
+  `group_remark` varchar(64) DEFAULT NULL COMMENT '群备注',
+  `silent` bit(1) DEFAULT b'0' COMMENT '是否免打扰',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '成员状态',
+  `join_time` datetime DEFAULT NULL COMMENT '入群时间',
+  `add_source` tinyint DEFAULT NULL COMMENT '加入来源；参见 ImGroupAddSourceEnum',
+  `inviter_user_id` bigint DEFAULT NULL COMMENT '邀请人用户编号；主动申请进群时为 NULL',
+  `quit_time` datetime DEFAULT NULL COMMENT '退群时间',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  `role` tinyint NOT NULL DEFAULT '3' COMMENT '成员角色',
+  `mute_end_time` datetime DEFAULT NULL COMMENT '禁言到期时间',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_im_group_member_group_user` (`group_id`,`user_id`) USING BTREE,
+  KEY `idx_im_group_member_user_id` (`user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='IM 群成员表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for im_group_message
+DROP TABLE IF EXISTS `im_group_message`;
+CREATE TABLE `im_group_message` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `client_message_id` varchar(100) NOT NULL COMMENT '客户端消息编号，用于发送幂等',
+  `sender_id` bigint NOT NULL COMMENT '发送人编号',
+  `group_id` bigint NOT NULL COMMENT '群编号',
+  `type` smallint NOT NULL COMMENT '消息类型',
+  `content` text NOT NULL COMMENT '消息内容，JSON 格式',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '消息状态',
+  `send_time` datetime NOT NULL COMMENT '发送时间',
+  `receiver_user_ids` text COMMENT '定向接收用户编号列表，以逗号分隔（如 1,2），为空表示全员可见',
+  `at_user_ids` text COMMENT '@目标用户编号列表，以逗号分隔（如 1,2,3）',
+  `receipt_status` tinyint NOT NULL DEFAULT '0' COMMENT '回执状态',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_im_group_sender_client_msg` (`sender_id`,`client_message_id`) USING BTREE,
+  KEY `idx_im_group_group_id_id` (`group_id`,`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='IM 群聊消息表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for im_group_request
+DROP TABLE IF EXISTS `im_group_request`;
+CREATE TABLE `im_group_request` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `group_id` bigint NOT NULL COMMENT '群编号',
+  `user_id` bigint NOT NULL COMMENT '申请人 / 被邀请人用户编号',
+  `inviter_user_id` bigint DEFAULT NULL COMMENT '邀请人用户编号；NULL=主动申请；非NULL=被邀请待审批',
+  `apply_content` varchar(255) DEFAULT NULL COMMENT '申请理由',
+  `add_source` tinyint DEFAULT NULL COMMENT '加入来源；参见 ImGroupAddSourceEnum',
+  `handle_result` tinyint NOT NULL DEFAULT '0' COMMENT '处理结果；0未处理 1同意 2拒绝',
+  `handle_user_id` bigint DEFAULT NULL COMMENT '处理人用户编号',
+  `handle_content` varchar(255) DEFAULT NULL COMMENT '处理理由',
+  `handle_time` datetime DEFAULT NULL COMMENT '处理时间',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_im_group_request` (`group_id`,`user_id`,`tenant_id`) USING BTREE,
+  KEY `idx_group_handle` (`group_id`,`handle_result`) USING BTREE,
+  KEY `idx_user` (`user_id`,`id`) USING BTREE,
+  KEY `idx_sync` (`group_id`,`update_time`,`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='IM 加群申请记录表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for im_private_message
+DROP TABLE IF EXISTS `im_private_message`;
+CREATE TABLE `im_private_message` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `client_message_id` varchar(100) NOT NULL COMMENT '客户端消息编号，用于发送幂等',
+  `sender_id` bigint NOT NULL COMMENT '发送人编号',
+  `receiver_id` bigint NOT NULL COMMENT '接收人编号',
+  `type` smallint NOT NULL COMMENT '消息类型',
+  `content` text NOT NULL COMMENT '消息内容，JSON 格式',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '消息',
+  `receipt_status` tinyint NOT NULL DEFAULT '0' COMMENT 'å›žæ‰§çŠ¶æ€',
+  `send_time` datetime NOT NULL COMMENT '发送时间',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_im_private_sender_client_msg` (`sender_id`,`client_message_id`) USING BTREE,
+  KEY `idx_im_private_sender_id_id` (`sender_id`,`id`) USING BTREE,
+  KEY `idx_im_private_receiver_id_id` (`receiver_id`,`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='IM 私聊消息表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for im_rtc_call
+DROP TABLE IF EXISTS `im_rtc_call`;
+CREATE TABLE `im_rtc_call` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `room` varchar(64) NOT NULL COMMENT '业务通话编号',
+  `conversation_type` tinyint NOT NULL COMMENT '会话类型',
+  `media_type` tinyint NOT NULL COMMENT '媒体类型',
+  `inviter_user_id` bigint NOT NULL COMMENT '发起人用户编号',
+  `group_id` bigint DEFAULT NULL COMMENT '群编号',
+  `status` tinyint NOT NULL COMMENT '通话状态',
+  `end_reason` tinyint DEFAULT NULL COMMENT '结束原因',
+  `start_time` datetime NOT NULL COMMENT '发起时间',
+  `accept_time` datetime DEFAULT NULL COMMENT '接通时间',
+  `end_time` datetime DEFAULT NULL COMMENT '结束时间',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_room` (`room`) USING BTREE,
+  KEY `idx_inviter_time` (`inviter_user_id`,`start_time` DESC) USING BTREE,
+  KEY `idx_group_status` (`group_id`,`status`) USING BTREE,
+  KEY `idx_group_time` (`group_id`,`start_time` DESC) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='IM 通话记录表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for im_rtc_participant
+DROP TABLE IF EXISTS `im_rtc_participant`;
+CREATE TABLE `im_rtc_participant` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `call_id` bigint NOT NULL COMMENT '通话编号',
+  `room` varchar(64) NOT NULL COMMENT '业务通话编号',
+  `user_id` bigint NOT NULL COMMENT '参与者用户编号',
+  `role` tinyint NOT NULL COMMENT '参与角色',
+  `status` tinyint NOT NULL COMMENT '参与状态',
+  `invite_time` datetime NOT NULL COMMENT '被邀请时间',
+  `accept_time` datetime DEFAULT NULL COMMENT '接听时间',
+  `leave_time` datetime DEFAULT NULL COMMENT '离开时间',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_room_user` (`room`,`user_id`) USING BTREE,
+  KEY `idx_user_status` (`user_id`,`status`) USING BTREE,
+  KEY `idx_user_time` (`user_id`,`invite_time` DESC) USING BTREE,
+  KEY `idx_room` (`room`) USING BTREE,
+  KEY `idx_call_id` (`call_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='IM 通话参与者表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for im_sensitive_word
+DROP TABLE IF EXISTS `im_sensitive_word`;
+CREATE TABLE `im_sensitive_word` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `word` varchar(255) NOT NULL COMMENT '敏感词',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态：0 开启；1 禁用',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_im_sensitive_word_word` (`word`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='IM 敏感词表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for iot_alert_config
+DROP TABLE IF EXISTS `iot_alert_config`;
+CREATE TABLE `iot_alert_config` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '配置编号',
+  `name` varchar(100) NOT NULL COMMENT '配置名称',
+  `description` varchar(512) DEFAULT NULL COMMENT '配置描述',
+  `level` tinyint NOT NULL COMMENT '告警级别',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '配置状态',
+  `scene_rule_ids` varchar(1000) DEFAULT NULL COMMENT '关联的场景联动规则编号数组',
+  `receive_user_ids` varchar(1000) DEFAULT NULL COMMENT '接收的用户编号数组',
+  `receive_types` varchar(500) DEFAULT NULL COMMENT '接收的类型数组',
+  `sms_template_code` varchar(64) DEFAULT NULL COMMENT '短信模板编号',
+  `mail_template_code` varchar(64) DEFAULT NULL COMMENT '邮件模板编号',
+  `notify_template_code` varchar(64) DEFAULT NULL COMMENT '站内信模板编号',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='IoT 告警配置表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for iot_alert_record
+DROP TABLE IF EXISTS `iot_alert_record`;
+CREATE TABLE `iot_alert_record` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '记录编号',
+  `config_id` bigint NOT NULL COMMENT '告警配置编号',
+  `config_name` varchar(128) NOT NULL COMMENT '告警名称',
+  `config_level` tinyint NOT NULL COMMENT '告警级别',
+  `scene_rule_id` bigint NOT NULL COMMENT '场景联动规则编号',
+  `product_id` bigint DEFAULT NULL COMMENT '产品编号',
+  `device_id` bigint DEFAULT NULL COMMENT '设备编号',
+  `device_message` varchar(2048) DEFAULT NULL COMMENT '触发的设备消息',
+  `process_status` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否处理',
+  `process_remark` varchar(512) DEFAULT '' COMMENT '处理结果（备注）',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='IoT 告警记录表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for iot_data_rule
+DROP TABLE IF EXISTS `iot_data_rule`;
+CREATE TABLE `iot_data_rule` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '数据流转规格编号',
+  `name` varchar(128) NOT NULL COMMENT '数据流转规格名称',
+  `description` varchar(256) DEFAULT '' COMMENT '数据流转规格描述',
+  `status` int NOT NULL COMMENT '数据流转规格状态',
+  `source_configs` varchar(10000) NOT NULL COMMENT '数据源配置数组',
+  `sink_ids` varchar(512) NOT NULL COMMENT '数据目的编号数组',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_status` (`status`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='IoT 数据流转规则表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for iot_data_sink
+DROP TABLE IF EXISTS `iot_data_sink`;
+CREATE TABLE `iot_data_sink` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '数据流转目的编号',
+  `name` varchar(128) NOT NULL COMMENT '数据流转目的名称',
+  `description` varchar(255) DEFAULT '' COMMENT '桥梁描述',
+  `status` int NOT NULL COMMENT '桥梁状态',
+  `type` int NOT NULL COMMENT '桥梁类型',
+  `config` json DEFAULT NULL COMMENT '桥梁配置',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='IoT 数据流转目的' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for iot_device
+DROP TABLE IF EXISTS `iot_device`;
+CREATE TABLE `iot_device` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '设备 ID，主键，自增',
+  `device_name` varchar(255) NOT NULL COMMENT '设备名称，在产品内唯一，用于标识设备',
+  `nickname` varchar(255) DEFAULT NULL COMMENT '设备备注名称，供用户自定义备注',
+  `serial_number` varchar(100) DEFAULT NULL COMMENT '设备序列号',
+  `pic_url` varchar(512) DEFAULT NULL COMMENT '设备图片',
+  `group_ids` varchar(512) DEFAULT NULL COMMENT '设备分组编号集合',
+  `product_id` bigint unsigned NOT NULL COMMENT '产品 ID',
+  `product_key` varchar(255) NOT NULL COMMENT '产品 Key',
+  `device_type` tinyint unsigned NOT NULL DEFAULT '0' COMMENT '设备类型，参见 IotProductDeviceTypeEnum 枚举',
+  `gateway_id` bigint unsigned DEFAULT NULL COMMENT '网关设备 ID，子设备需要关联的网关设备 ID',
+  `state` tinyint unsigned NOT NULL DEFAULT '0' COMMENT '设备状态，参见 IotDeviceStateEnum 枚举',
+  `online_time` datetime DEFAULT NULL COMMENT '最后上线时间',
+  `offline_time` datetime DEFAULT NULL COMMENT '最后离线时间',
+  `active_time` datetime DEFAULT NULL COMMENT '设备激活时间',
+  `firmware_id` bigint DEFAULT NULL COMMENT 'OTA 固件编号',
+  `device_secret` varchar(255) DEFAULT NULL COMMENT '设备密钥，用于设备认证，需安全存储',
+  `latitude` decimal(10,6) DEFAULT NULL COMMENT '设备位置的纬度',
+  `longitude` decimal(10,6) DEFAULT NULL COMMENT '设备位置的经度',
+  `config` varchar(1024) DEFAULT NULL COMMENT '设备配置，JSON 格式',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_product_id` (`product_id`) USING BTREE,
+  KEY `idx_gateway_id` (`gateway_id`) USING BTREE,
+  KEY `idx_product_key_device_name` (`product_key`,`device_name`) USING BTREE,
+  KEY `idx_state` (`state`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='IoT 设备表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for iot_device_group
+DROP TABLE IF EXISTS `iot_device_group`;
+CREATE TABLE `iot_device_group` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '分组 ID',
+  `name` varchar(100) NOT NULL COMMENT '分组名字',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '分组状态',
+  `description` varchar(1000) DEFAULT NULL COMMENT '分组描述',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='IoT 设备分组表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for iot_device_modbus_config
+DROP TABLE IF EXISTS `iot_device_modbus_config`;
+CREATE TABLE `iot_device_modbus_config` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `device_id` bigint NOT NULL COMMENT '设备编号',
+  `product_id` bigint DEFAULT NULL COMMENT '产品编号',
+  `ip` varchar(50) NOT NULL DEFAULT '' COMMENT 'Modbus 服务器 IP 地址',
+  `port` int NOT NULL DEFAULT '502' COMMENT 'Modbus 服务器端口',
+  `slave_id` int NOT NULL DEFAULT '1' COMMENT '从站地址',
+  `timeout` int NOT NULL DEFAULT '3000' COMMENT '连接超时时间，单位：毫秒',
+  `retry_interval` int NOT NULL DEFAULT '1000' COMMENT '重试间隔，单位：毫秒',
+  `mode` tinyint NOT NULL DEFAULT '1' COMMENT '工作模式',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态',
+  `frame_format` tinyint NOT NULL DEFAULT '1' COMMENT '数据帧格式',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_device_id` (`device_id`) USING BTREE,
+  KEY `idx_status_mode_device_id` (`status`,`mode`,`device_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='IoT 设备 Modbus 连接配置表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for iot_device_modbus_point
+DROP TABLE IF EXISTS `iot_device_modbus_point`;
+CREATE TABLE `iot_device_modbus_point` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `device_id` bigint NOT NULL COMMENT '设备编号',
+  `thing_model_id` bigint NOT NULL COMMENT '物模型属性编号',
+  `identifier` varchar(100) NOT NULL DEFAULT '' COMMENT '属性标识符',
+  `name` varchar(255) NOT NULL DEFAULT '' COMMENT '属性名称',
+  `function_code` tinyint NOT NULL DEFAULT '3' COMMENT 'Modbus 功能码（1-读线圈 2-读离散输入 3-读保持寄存器 4-读输入寄存器）',
+  `register_address` int NOT NULL DEFAULT '0' COMMENT '寄存器起始地址',
+  `register_count` int NOT NULL DEFAULT '1' COMMENT '寄存器数量',
+  `byte_order` varchar(10) NOT NULL DEFAULT 'AB' COMMENT '字节序（AB/BA/ABCD/CDAB/DCBA/BADC）',
+  `raw_data_type` varchar(20) NOT NULL DEFAULT 'INT16' COMMENT '原始数据类型（INT16/UINT16/INT32/UINT32/FLOAT/DOUBLE/BOOLEAN/STRING）',
+  `scale` decimal(20,6) NOT NULL DEFAULT '1.000000' COMMENT '缩放因子',
+  `poll_interval` int NOT NULL DEFAULT '5000' COMMENT '轮询间隔，单位：毫秒',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态（0-开启 1-禁用）',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_device_id_status` (`device_id`,`status`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='IoT 设备 Modbus 点位配置表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for iot_ota_firmware
+DROP TABLE IF EXISTS `iot_ota_firmware`;
+CREATE TABLE `iot_ota_firmware` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '固件编号',
+  `name` varchar(128) NOT NULL COMMENT '固件名称',
+  `description` varchar(512) DEFAULT '' COMMENT '固件描述',
+  `version` varchar(64) NOT NULL COMMENT '版本号',
+  `product_id` bigint NOT NULL COMMENT '产品编号',
+  `file_url` varchar(1024) NOT NULL COMMENT '固件文件 URL',
+  `file_size` bigint NOT NULL COMMENT '固件文件大小',
+  `file_digest_algorithm` varchar(32) NOT NULL COMMENT '固件文件签名算法',
+  `file_digest_value` varchar(256) NOT NULL COMMENT '固件文件签名结果',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_product_id` (`product_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='IoT OTA 固件表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for iot_ota_task
+DROP TABLE IF EXISTS `iot_ota_task`;
+CREATE TABLE `iot_ota_task` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '任务编号，主键，自增',
+  `name` varchar(255) NOT NULL COMMENT '任务名称',
+  `description` varchar(1000) DEFAULT NULL COMMENT '任务描述',
+  `firmware_id` bigint unsigned NOT NULL COMMENT '固件编号',
+  `status` tinyint unsigned NOT NULL DEFAULT '0' COMMENT '任务状态，参见 IotOtaTaskStatusEnum 枚举',
+  `device_scope` tinyint unsigned NOT NULL DEFAULT '0' COMMENT '设备升级范围，参见 IotOtaTaskDeviceScopeEnum 枚举',
+  `device_total_count` int unsigned NOT NULL DEFAULT '0' COMMENT '设备总数数量',
+  `device_success_count` int unsigned NOT NULL DEFAULT '0' COMMENT '设备成功数量',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_firmware_id` (`firmware_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='IoT OTA 升级任务表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for iot_ota_task_record
+DROP TABLE IF EXISTS `iot_ota_task_record`;
+CREATE TABLE `iot_ota_task_record` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '记录编号，主键，自增',
+  `firmware_id` bigint unsigned NOT NULL COMMENT '固件编号',
+  `task_id` bigint unsigned NOT NULL COMMENT '任务编号',
+  `device_id` bigint unsigned NOT NULL COMMENT '设备编号',
+  `from_firmware_id` bigint unsigned DEFAULT NULL COMMENT '来源的固件编号',
+  `status` tinyint unsigned NOT NULL DEFAULT '0' COMMENT '升级状态，参见 IotOtaTaskRecordStatusEnum 枚举',
+  `progress` tinyint unsigned NOT NULL DEFAULT '0' COMMENT '升级进度，百分比（0-100）',
+  `description` varchar(500) DEFAULT NULL COMMENT '升级进度描述',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_task_id_status` (`task_id`,`status`) USING BTREE,
+  KEY `idx_device_id_status` (`device_id`,`status`) USING BTREE,
+  KEY `idx_status` (`status`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='IoT OTA 升级任务记录表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for iot_product
+DROP TABLE IF EXISTS `iot_product`;
+CREATE TABLE `iot_product` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '产品 ID',
+  `name` varchar(100) NOT NULL COMMENT '产品名称',
+  `product_key` varchar(64) NOT NULL COMMENT '产品标识',
+  `product_secret` varchar(255) DEFAULT NULL COMMENT '产品密钥，用于动态注册设备',
+  `register_enabled` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否开启动态注册',
+  `category_id` bigint NOT NULL COMMENT '产品分类 ID',
+  `icon` varchar(512) DEFAULT NULL COMMENT '产品图标',
+  `pic_url` varchar(512) DEFAULT NULL COMMENT '产品图片',
+  `description` varchar(1000) DEFAULT NULL COMMENT '产品描述',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '产品状态，参见 IotProductStatusEnum 枚举',
+  `device_type` tinyint NOT NULL COMMENT '设备类型，参见 IotProductDeviceTypeEnum 枚举',
+  `net_type` tinyint DEFAULT NULL COMMENT '联网方式，参见 IotNetTypeEnum 枚举',
+  `protocol_type` varchar(50) NOT NULL DEFAULT 'mqtt' COMMENT '协议类型',
+  `serialize_type` varchar(50) NOT NULL DEFAULT 'json' COMMENT '序列化类型',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='IoT 产品表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for iot_product_category
+DROP TABLE IF EXISTS `iot_product_category`;
+CREATE TABLE `iot_product_category` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '分类 ID',
+  `name` varchar(100) NOT NULL COMMENT '分类名字',
+  `sort` int NOT NULL COMMENT '分类排序',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '分类状态',
+  `description` varchar(1000) DEFAULT NULL COMMENT '分类描述',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='IoT 产品分类表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for iot_scene_rule
+DROP TABLE IF EXISTS `iot_scene_rule`;
+CREATE TABLE `iot_scene_rule` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '数据流转编号',
+  `name` varchar(128) NOT NULL COMMENT '数据流转名称',
+  `description` varchar(256) DEFAULT '' COMMENT '数据流转描述',
+  `status` tinyint NOT NULL COMMENT '数据流转状态',
+  `triggers` json NOT NULL COMMENT '触发器数组',
+  `actions` json NOT NULL COMMENT '执行器数组',
+  `last_trigger_time` datetime DEFAULT NULL COMMENT '最后触发时间',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='IoT 场景联动规则' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for iot_thing_model
+DROP TABLE IF EXISTS `iot_thing_model`;
+CREATE TABLE `iot_thing_model` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '物模型功能编号',
+  `identifier` varchar(255) NOT NULL COMMENT '功能标识',
+  `name` varchar(255) NOT NULL COMMENT '功能名称',
+  `description` varchar(255) DEFAULT NULL COMMENT '功能描述',
+  `product_id` bigint unsigned NOT NULL COMMENT '产品ID（关联 IotProductDO 的 id）',
+  `product_key` varchar(255) NOT NULL COMMENT '产品Key（关联 IotProductDO 的 productKey）',
+  `type` tinyint unsigned NOT NULL COMMENT '功能类型（1 - 属性，2 - 服务，3 - 事件）',
+  `property` json DEFAULT NULL COMMENT '属性（存储 ThingModelProperty 的 JSON 数据）',
+  `event` json DEFAULT NULL COMMENT '事件（存储 ThingModelEvent 的 JSON 数据）',
+  `service` json DEFAULT NULL COMMENT '服务（存储服务的 JSON 数据）',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_product_id` (`product_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='IoT 产品物模型功能表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for member_address
+DROP TABLE IF EXISTS `member_address`;
+CREATE TABLE `member_address` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '收件地址编号',
+  `user_id` bigint NOT NULL COMMENT '用户编号',
+  `name` varchar(10) NOT NULL COMMENT '收件人名称',
+  `mobile` varchar(20) NOT NULL COMMENT '手机号',
+  `area_id` bigint NOT NULL COMMENT '地区编码',
+  `detail_address` varchar(250) NOT NULL COMMENT '收件详细地址',
+  `default_status` bit(1) NOT NULL COMMENT '是否默认',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_userId` (`user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户收件地址' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for member_config
+DROP TABLE IF EXISTS `member_config`;
+CREATE TABLE `member_config` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '自增主键',
+  `point_trade_deduct_enable` bit(1) NOT NULL COMMENT '是否开启积分抵扣',
+  `point_trade_deduct_unit_price` int NOT NULL COMMENT '积分抵扣(单位：分)',
+  `point_trade_deduct_max_price` int DEFAULT NULL COMMENT '积分抵扣最大值',
+  `point_trade_give_point` bigint DEFAULT NULL COMMENT '1 元赠送多少分',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='会员配置表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for member_experience_record
+DROP TABLE IF EXISTS `member_experience_record`;
+CREATE TABLE `member_experience_record` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `user_id` bigint NOT NULL DEFAULT '0' COMMENT '用户编号',
+  `biz_id` varchar(64) NOT NULL DEFAULT '' COMMENT '业务编号',
+  `biz_type` tinyint NOT NULL DEFAULT '0' COMMENT '业务类型',
+  `title` varchar(30) NOT NULL DEFAULT '' COMMENT '标题',
+  `description` varchar(512) NOT NULL DEFAULT '' COMMENT '描述',
+  `experience` int NOT NULL DEFAULT '0' COMMENT '经验',
+  `total_experience` int NOT NULL DEFAULT '0' COMMENT '变更后的经验',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_user_id` (`user_id`) USING BTREE COMMENT '会员经验记录-用户编号',
+  KEY `idx_user_biz_type` (`user_id`,`biz_type`) USING BTREE COMMENT '会员经验记录-用户业务类型'
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='会员经验记录' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for member_group
+DROP TABLE IF EXISTS `member_group`;
+CREATE TABLE `member_group` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `name` varchar(30) NOT NULL DEFAULT '' COMMENT '名称',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态',
+  `remark` varchar(255) NOT NULL DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户分组' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for member_level
+DROP TABLE IF EXISTS `member_level`;
+CREATE TABLE `member_level` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `name` varchar(30) NOT NULL DEFAULT '' COMMENT '等级名称',
+  `level` int NOT NULL DEFAULT '0' COMMENT '等级',
+  `experience` int NOT NULL DEFAULT '0' COMMENT '升级经验',
+  `discount_percent` tinyint NOT NULL DEFAULT '100' COMMENT '享受折扣',
+  `icon` varchar(255) NOT NULL DEFAULT '' COMMENT '等级图标',
+  `background_url` varchar(255) NOT NULL DEFAULT '' COMMENT '等级背景图',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='会员等级' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for member_level_record
+DROP TABLE IF EXISTS `member_level_record`;
+CREATE TABLE `member_level_record` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `user_id` bigint NOT NULL DEFAULT '0' COMMENT '用户编号',
+  `level_id` bigint NOT NULL DEFAULT '0' COMMENT '等级编号',
+  `level` int NOT NULL DEFAULT '0' COMMENT '会员等级',
+  `discount_percent` tinyint NOT NULL DEFAULT '100' COMMENT '享受折扣',
+  `experience` int NOT NULL DEFAULT '0' COMMENT '升级经验',
+  `user_experience` int NOT NULL DEFAULT '0' COMMENT '会员此时的经验',
+  `remark` varchar(255) NOT NULL DEFAULT '' COMMENT '备注',
+  `description` varchar(255) NOT NULL DEFAULT '' COMMENT '描述',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_user_id` (`user_id`) USING BTREE COMMENT '会员等级记录-用户编号'
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='会员等级记录' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for member_point_record
+DROP TABLE IF EXISTS `member_point_record`;
+CREATE TABLE `member_point_record` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '自增主键',
+  `user_id` bigint NOT NULL COMMENT '用户编号',
+  `biz_id` varchar(255) NOT NULL COMMENT '业务编码',
+  `biz_type` tinyint NOT NULL COMMENT '业务类型',
+  `title` varchar(255) NOT NULL COMMENT '积分标题',
+  `description` varchar(5000) DEFAULT NULL COMMENT '积分描述',
+  `point` int NOT NULL COMMENT '积分',
+  `total_point` int NOT NULL COMMENT '变动后的积分',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `index_userId` (`user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户积分记录' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for member_sign_in_config
+DROP TABLE IF EXISTS `member_sign_in_config`;
+CREATE TABLE `member_sign_in_config` (
+  `id` int NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `day` int NOT NULL COMMENT '第几天',
+  `point` int NOT NULL COMMENT '奖励积分',
+  `experience` int NOT NULL DEFAULT '0' COMMENT '奖励经验',
+  `status` tinyint NOT NULL COMMENT '状态',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='签到规则' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for member_sign_in_record
+DROP TABLE IF EXISTS `member_sign_in_record`;
+CREATE TABLE `member_sign_in_record` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '签到自增id',
+  `user_id` int DEFAULT NULL COMMENT '签到用户',
+  `day` int DEFAULT NULL COMMENT '第几天签到',
+  `point` int NOT NULL DEFAULT '0' COMMENT '签到的分数',
+  `experience` int NOT NULL DEFAULT '0' COMMENT '奖励经验',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_user_id_create_time` (`user_id`,`create_time`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='签到记录' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for member_tag
+DROP TABLE IF EXISTS `member_tag`;
+CREATE TABLE `member_tag` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `name` varchar(30) NOT NULL DEFAULT '' COMMENT '标签名称',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='会员标签' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for member_user
+DROP TABLE IF EXISTS `member_user`;
+CREATE TABLE `member_user` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `mobile` varchar(11) DEFAULT NULL COMMENT '手机号',
+  `email` varchar(50) DEFAULT NULL COMMENT '邮箱',
+  `password` varchar(100) NOT NULL DEFAULT '' COMMENT '密码',
+  `status` tinyint NOT NULL COMMENT '状态',
+  `register_ip` varchar(32) NOT NULL COMMENT '注册 IP',
+  `register_terminal` tinyint DEFAULT NULL COMMENT '注册终端',
+  `login_ip` varchar(50) DEFAULT '' COMMENT '最后登录IP',
+  `login_date` datetime DEFAULT NULL COMMENT '最后登录时间',
+  `nickname` varchar(30) NOT NULL DEFAULT '' COMMENT '用户昵称',
+  `avatar` varchar(512) NOT NULL DEFAULT '' COMMENT '头像',
+  `name` varchar(30) DEFAULT '' COMMENT '真实名字',
+  `sex` tinyint DEFAULT '0' COMMENT '用户性别',
+  `area_id` bigint DEFAULT NULL COMMENT '所在地',
+  `birthday` datetime DEFAULT NULL COMMENT '出生日期',
+  `mark` varchar(255) DEFAULT NULL COMMENT '会员备注',
+  `point` int NOT NULL DEFAULT '0' COMMENT '积分',
+  `tag_ids` varchar(255) DEFAULT NULL COMMENT '用户标签编号列表，以逗号分隔',
+  `level_id` bigint DEFAULT NULL COMMENT '等级编号',
+  `experience` int NOT NULL DEFAULT '0' COMMENT '经验',
+  `group_id` bigint DEFAULT NULL COMMENT '用户分组编号',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `idx_mobile` (`mobile`,`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='会员用户' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_cal_holiday
+DROP TABLE IF EXISTS `mes_cal_holiday`;
+CREATE TABLE `mes_cal_holiday` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `day` datetime NOT NULL COMMENT '日期',
+  `type` tinyint NOT NULL COMMENT '日期类型',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 假期设置' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_cal_plan
+DROP TABLE IF EXISTS `mes_cal_plan`;
+CREATE TABLE `mes_cal_plan` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '计划编号',
+  `code` varchar(64) NOT NULL COMMENT '计划编码',
+  `name` varchar(255) NOT NULL COMMENT '计划名称',
+  `calendar_type` tinyint DEFAULT NULL COMMENT '班组类型',
+  `start_date` datetime NOT NULL COMMENT '开始日期',
+  `end_date` datetime NOT NULL COMMENT '结束日期',
+  `shift_type` tinyint DEFAULT NULL COMMENT '轮班方式',
+  `shift_method` tinyint DEFAULT NULL COMMENT '倒班方式',
+  `shift_count` int DEFAULT NULL COMMENT '倒班天数',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 排班计划表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_cal_plan_shift
+DROP TABLE IF EXISTS `mes_cal_plan_shift`;
+CREATE TABLE `mes_cal_plan_shift` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '班次编号',
+  `plan_id` bigint NOT NULL COMMENT '排班计划编号',
+  `sort` int NOT NULL COMMENT '显示顺序',
+  `name` varchar(64) NOT NULL COMMENT '班次名称',
+  `start_time` varchar(10) NOT NULL COMMENT '开始时间',
+  `end_time` varchar(10) NOT NULL COMMENT '结束时间',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 计划班次表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_cal_plan_team
+DROP TABLE IF EXISTS `mes_cal_plan_team`;
+CREATE TABLE `mes_cal_plan_team` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `plan_id` bigint NOT NULL COMMENT '排班计划编号',
+  `team_id` bigint NOT NULL COMMENT '班组编号',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 计划班组关联表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_cal_team
+DROP TABLE IF EXISTS `mes_cal_team`;
+CREATE TABLE `mes_cal_team` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '班组编号',
+  `code` varchar(64) NOT NULL COMMENT '班组编码',
+  `name` varchar(255) NOT NULL COMMENT '班组名称',
+  `calendar_type` tinyint DEFAULT NULL COMMENT '班组类型',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 班组表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_cal_team_member
+DROP TABLE IF EXISTS `mes_cal_team_member`;
+CREATE TABLE `mes_cal_team_member` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '班组成员编号',
+  `team_id` bigint NOT NULL COMMENT '班组编号',
+  `user_id` bigint NOT NULL COMMENT '用户编号',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 班组成员表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_cal_team_shift
+DROP TABLE IF EXISTS `mes_cal_team_shift`;
+CREATE TABLE `mes_cal_team_shift` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `plan_id` bigint DEFAULT NULL COMMENT '排班计划编号',
+  `team_id` bigint NOT NULL COMMENT '班组编号',
+  `shift_id` bigint NOT NULL COMMENT '班次编号',
+  `day` datetime NOT NULL COMMENT '日期',
+  `sort` int DEFAULT NULL COMMENT '排序',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 班组排班表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_dv_check_plan
+DROP TABLE IF EXISTS `mes_dv_check_plan`;
+CREATE TABLE `mes_dv_check_plan` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(64) NOT NULL COMMENT '方案编码',
+  `name` varchar(255) NOT NULL COMMENT '方案名称',
+  `type` tinyint NOT NULL COMMENT '巡检类型',
+  `start_date` datetime DEFAULT NULL COMMENT '开始日期',
+  `end_date` datetime DEFAULT NULL COMMENT '结束日期',
+  `cycle_type` tinyint NOT NULL COMMENT '循环类型',
+  `cycle_count` int NOT NULL DEFAULT '1' COMMENT '周期数量',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 点检保养方案' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_dv_check_plan_machinery
+DROP TABLE IF EXISTS `mes_dv_check_plan_machinery`;
+CREATE TABLE `mes_dv_check_plan_machinery` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `plan_id` bigint NOT NULL COMMENT '方案编号',
+  `machinery_id` bigint NOT NULL COMMENT '设备编号',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_plan_id` (`plan_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 点检保养方案设备' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_dv_check_plan_subject
+DROP TABLE IF EXISTS `mes_dv_check_plan_subject`;
+CREATE TABLE `mes_dv_check_plan_subject` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `plan_id` bigint NOT NULL COMMENT '方案编号',
+  `subject_id` bigint NOT NULL COMMENT '项目编号',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_plan_id` (`plan_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 点检保养方案项目' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_dv_check_record
+DROP TABLE IF EXISTS `mes_dv_check_record`;
+CREATE TABLE `mes_dv_check_record` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `plan_id` bigint DEFAULT NULL COMMENT '点检计划 ID',
+  `machinery_id` bigint NOT NULL COMMENT '设备 ID',
+  `check_time` datetime NOT NULL COMMENT '点检时间',
+  `user_id` bigint DEFAULT NULL COMMENT '点检人 ID',
+  `status` tinyint NOT NULL DEFAULT '10' COMMENT '状态',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='设备点检记录表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_dv_check_record_line
+DROP TABLE IF EXISTS `mes_dv_check_record_line`;
+CREATE TABLE `mes_dv_check_record_line` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `record_id` bigint NOT NULL COMMENT '点检记录 ID',
+  `subject_id` bigint NOT NULL COMMENT '点检项目 ID',
+  `check_status` tinyint NOT NULL DEFAULT '1' COMMENT '点检结果',
+  `check_result` varchar(500) DEFAULT NULL COMMENT '异常描述',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_record_id` (`record_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='设备点检记录明细表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_dv_machinery
+DROP TABLE IF EXISTS `mes_dv_machinery`;
+CREATE TABLE `mes_dv_machinery` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(64) NOT NULL COMMENT '设备编码',
+  `name` varchar(255) NOT NULL COMMENT '设备名称',
+  `brand` varchar(255) DEFAULT NULL COMMENT '品牌',
+  `specification` varchar(255) DEFAULT NULL COMMENT '规格型号',
+  `machinery_type_id` bigint NOT NULL COMMENT '设备类型编号',
+  `workshop_id` bigint NOT NULL COMMENT '所属车间编号',
+  `status` tinyint NOT NULL DEFAULT '1' COMMENT '设备状态',
+  `last_mainten_time` datetime DEFAULT NULL COMMENT '最近保养时间',
+  `last_check_time` datetime DEFAULT NULL COMMENT '最近点检时间',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 设备台账' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_dv_machinery_type
+DROP TABLE IF EXISTS `mes_dv_machinery_type`;
+CREATE TABLE `mes_dv_machinery_type` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(64) NOT NULL COMMENT '类型编码',
+  `name` varchar(255) NOT NULL COMMENT '类型名称',
+  `parent_id` bigint NOT NULL DEFAULT '0' COMMENT '父类型编号',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态',
+  `sort` int NOT NULL DEFAULT '0' COMMENT '显示排序',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 设备类型' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_dv_mainten_record
+DROP TABLE IF EXISTS `mes_dv_mainten_record`;
+CREATE TABLE `mes_dv_mainten_record` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `plan_id` bigint DEFAULT NULL COMMENT '计划ID',
+  `machinery_id` bigint NOT NULL COMMENT '设备ID',
+  `mainten_time` datetime NOT NULL COMMENT '保养时间',
+  `user_id` bigint DEFAULT NULL COMMENT '用户ID',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='设备保养记录表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_dv_mainten_record_line
+DROP TABLE IF EXISTS `mes_dv_mainten_record_line`;
+CREATE TABLE `mes_dv_mainten_record_line` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `record_id` bigint NOT NULL COMMENT '保养记录ID',
+  `subject_id` bigint NOT NULL COMMENT '项目ID',
+  `status` tinyint NOT NULL COMMENT '保养结果',
+  `result` varchar(500) DEFAULT NULL COMMENT '异常描述',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='设备保养记录明细表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_dv_repair
+DROP TABLE IF EXISTS `mes_dv_repair`;
+CREATE TABLE `mes_dv_repair` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(64) NOT NULL COMMENT '维修工单编码',
+  `name` varchar(255) DEFAULT NULL COMMENT '维修工单名称',
+  `machinery_id` bigint NOT NULL COMMENT '设备编号（关联 mes_dv_machinery.id）',
+  `require_date` datetime DEFAULT NULL COMMENT '报修日期',
+  `finish_date` datetime DEFAULT NULL COMMENT '维修完成日期',
+  `confirm_date` datetime DEFAULT NULL COMMENT '验收日期',
+  `result` tinyint DEFAULT NULL COMMENT '维修结果',
+  `accepted_user_id` bigint DEFAULT NULL COMMENT '维修人用户编号（关联 system_users.id）',
+  `confirm_user_id` bigint DEFAULT NULL COMMENT '验收人用户编号（关联 system_users.id）',
+  `source_doc_type` tinyint DEFAULT NULL COMMENT '来源单据类型',
+  `source_doc_id` bigint DEFAULT NULL COMMENT '来源单据编号',
+  `source_doc_code` varchar(64) DEFAULT NULL COMMENT '来源单据编码',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_machinery_id` (`machinery_id`) USING BTREE,
+  KEY `idx_status` (`status`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 维修工单' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_dv_repair_line
+DROP TABLE IF EXISTS `mes_dv_repair_line`;
+CREATE TABLE `mes_dv_repair_line` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `repair_id` bigint NOT NULL COMMENT '维修工单编号（关联 mes_dv_repair.id）',
+  `subject_id` bigint DEFAULT NULL COMMENT '点检保养项目编号（关联 mes_dv_subject.id）',
+  `malfunction` varchar(500) NOT NULL COMMENT '故障描述',
+  `malfunction_url` varchar(1000) DEFAULT NULL COMMENT '故障图片 URL',
+  `description` varchar(500) DEFAULT NULL COMMENT '维修描述',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_repair_id` (`repair_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 维修工单行' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_dv_subject
+DROP TABLE IF EXISTS `mes_dv_subject`;
+CREATE TABLE `mes_dv_subject` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(64) NOT NULL COMMENT '项目编码',
+  `name` varchar(255) DEFAULT NULL COMMENT '项目名称',
+  `type` tinyint NOT NULL COMMENT '项目类型',
+  `content` varchar(500) NOT NULL COMMENT '项目内容',
+  `standard` varchar(255) DEFAULT NULL COMMENT '标准',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 点检保养项目' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_md_auto_code_part
+DROP TABLE IF EXISTS `mes_md_auto_code_part`;
+CREATE TABLE `mes_md_auto_code_part` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '分段 ID',
+  `rule_id` bigint NOT NULL COMMENT '规则 ID',
+  `sort` int NOT NULL COMMENT '分段序号',
+  `type` tinyint NOT NULL COMMENT '分段类型',
+  `length` int NOT NULL COMMENT '分段长度',
+  `date_format` varchar(20) DEFAULT NULL COMMENT '日期格式（当 type=2 时使用）',
+  `fix_character` varchar(64) DEFAULT NULL COMMENT '固定字符（当 type=3 时使用）',
+  `serial_start_no` int DEFAULT NULL COMMENT '流水号起始值（当 type=4 时使用）',
+  `serial_step` int DEFAULT NULL COMMENT '流水号步长（当 type=4 时使用）',
+  `cycle_flag` bit(1) DEFAULT b'0' COMMENT '流水号是否循环（当 type=4 时使用）',
+  `cycle_method` tinyint DEFAULT NULL COMMENT '循环方式',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_rule_id` (`rule_id`) USING BTREE COMMENT '规则 ID 索引'
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 编码规则组成表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_md_auto_code_record
+DROP TABLE IF EXISTS `mes_md_auto_code_record`;
+CREATE TABLE `mes_md_auto_code_record` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '记录 ID',
+  `rule_id` bigint NOT NULL COMMENT '规则 ID',
+  `result` varchar(64) DEFAULT NULL COMMENT '生成的编码',
+  `serial_no` bigint DEFAULT NULL COMMENT '生成的流水号（当规则组成中包含流水号分段时记录）',
+  `input_char` varchar(64) DEFAULT NULL COMMENT '传入的参数',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_rule_id` (`rule_id`) USING BTREE COMMENT '规则 ID 索引'
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 编码生成记录表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_md_auto_code_rule
+DROP TABLE IF EXISTS `mes_md_auto_code_rule`;
+CREATE TABLE `mes_md_auto_code_rule` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '规则 ID',
+  `code` varchar(64) NOT NULL COMMENT '规则编码',
+  `name` varchar(255) NOT NULL COMMENT '规则名称',
+  `description` varchar(500) DEFAULT NULL COMMENT '描述',
+  `max_length` int DEFAULT NULL COMMENT '最大长度',
+  `padded` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否补齐',
+  `padded_char` varchar(20) DEFAULT NULL COMMENT '补齐字符',
+  `padded_method` tinyint DEFAULT '1' COMMENT '补齐方式',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_code` (`code`,`deleted`,`tenant_id`) USING BTREE COMMENT '规则编码唯一索引'
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 编码规则表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_md_client
+DROP TABLE IF EXISTS `mes_md_client`;
+CREATE TABLE `mes_md_client` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '客户编号',
+  `code` varchar(64) NOT NULL COMMENT '客户编码',
+  `name` varchar(255) NOT NULL COMMENT '客户名称',
+  `nickname` varchar(255) DEFAULT NULL COMMENT '客户简称',
+  `english_name` varchar(255) DEFAULT NULL COMMENT '客户英文名称',
+  `description` varchar(500) DEFAULT NULL COMMENT '客户简介',
+  `logo` varchar(255) DEFAULT NULL COMMENT '客户LOGO地址',
+  `type` tinyint NOT NULL COMMENT '客户类型',
+  `address` varchar(500) DEFAULT NULL COMMENT '客户地址',
+  `website` varchar(255) DEFAULT NULL COMMENT '客户官网地址',
+  `email` varchar(255) DEFAULT NULL COMMENT '客户邮箱地址',
+  `telephone` varchar(64) DEFAULT NULL COMMENT '客户电话',
+  `contact1_name` varchar(64) DEFAULT NULL COMMENT '联系人1',
+  `contact1_telephone` varchar(64) DEFAULT NULL COMMENT '联系人1-电话',
+  `contact1_email` varchar(255) DEFAULT NULL COMMENT '联系人1-邮箱',
+  `contact2_name` varchar(64) DEFAULT NULL COMMENT '联系人2',
+  `contact2_telephone` varchar(64) DEFAULT NULL COMMENT '联系人2-电话',
+  `contact2_email` varchar(255) DEFAULT NULL COMMENT '联系人2-邮箱',
+  `credit_code` varchar(64) DEFAULT NULL COMMENT '统一社会信用代码',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 客户表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_md_item
+DROP TABLE IF EXISTS `mes_md_item`;
+CREATE TABLE `mes_md_item` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '物料编号',
+  `code` varchar(64) NOT NULL COMMENT '物料编码',
+  `name` varchar(255) NOT NULL COMMENT '物料名称',
+  `specification` varchar(500) DEFAULT NULL COMMENT '规格型号',
+  `unit_measure_id` bigint NOT NULL DEFAULT '0' COMMENT '计量单位编号',
+  `item_type_id` bigint NOT NULL DEFAULT '0' COMMENT '物料分类编号',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态',
+  `safe_stock_flag` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否启用安全库存',
+  `min_stock` decimal(12,4) NOT NULL DEFAULT '0.0000' COMMENT '最低库存量',
+  `max_stock` decimal(12,4) NOT NULL DEFAULT '0.0000' COMMENT '最高库存量',
+  `high_value` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否高值物料',
+  `batch_flag` bit(1) NOT NULL DEFAULT b'1' COMMENT '是否启用批次管理',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 物料产品表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_md_item_batch_config
+DROP TABLE IF EXISTS `mes_md_item_batch_config`;
+CREATE TABLE `mes_md_item_batch_config` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `item_id` bigint NOT NULL COMMENT '物料编号',
+  `produce_date_flag` bit(1) NOT NULL DEFAULT b'0' COMMENT '批次属性-生产日期',
+  `expire_date_flag` bit(1) NOT NULL DEFAULT b'0' COMMENT '批次属性-有效期',
+  `receipt_date_flag` bit(1) NOT NULL DEFAULT b'0' COMMENT '批次属性-入库日期',
+  `vendor_flag` bit(1) NOT NULL DEFAULT b'0' COMMENT '批次属性-供应商',
+  `client_flag` bit(1) NOT NULL DEFAULT b'0' COMMENT '批次属性-客户',
+  `sales_order_code_flag` bit(1) NOT NULL DEFAULT b'0' COMMENT '批次属性-销售订单编号',
+  `purchase_order_code_flag` bit(1) NOT NULL DEFAULT b'0' COMMENT '批次属性-采购订单编号',
+  `work_order_flag` bit(1) NOT NULL DEFAULT b'0' COMMENT '批次属性-生产工单',
+  `task_flag` bit(1) NOT NULL DEFAULT b'0' COMMENT '批次属性-生产任务',
+  `workstation_flag` bit(1) NOT NULL DEFAULT b'0' COMMENT '批次属性-工作站',
+  `tool_flag` bit(1) NOT NULL DEFAULT b'0' COMMENT '批次属性-工具',
+  `mold_flag` bit(1) NOT NULL DEFAULT b'0' COMMENT '批次属性-模具',
+  `lot_number_flag` bit(1) NOT NULL DEFAULT b'0' COMMENT '批次属性-生产批号',
+  `quality_status_flag` bit(1) NOT NULL DEFAULT b'0' COMMENT '批次属性-质量状态',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_item_id` (`item_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 物料批次属性配置表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_md_item_type
+DROP TABLE IF EXISTS `mes_md_item_type`;
+CREATE TABLE `mes_md_item_type` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '分类编号',
+  `code` varchar(64) NOT NULL COMMENT '分类编码',
+  `name` varchar(255) NOT NULL COMMENT '分类名称',
+  `parent_id` bigint NOT NULL DEFAULT '0' COMMENT '父分类编号',
+  `item_or_product` varchar(20) NOT NULL COMMENT '物料/产品标识',
+  `sort` int NOT NULL DEFAULT '0' COMMENT '显示排序',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 物料产品分类表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_md_product_bom
+DROP TABLE IF EXISTS `mes_md_product_bom`;
+CREATE TABLE `mes_md_product_bom` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT 'BOM 编号',
+  `item_id` bigint NOT NULL COMMENT '物料产品 ID（父产品）',
+  `bom_item_id` bigint NOT NULL COMMENT 'BOM 物料 ID（子物料）',
+  `quantity` decimal(12,4) NOT NULL DEFAULT '0.0000' COMMENT '物料使用比例',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '是否启用',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 产品BOM表（物料清单）' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_md_product_sip
+DROP TABLE IF EXISTS `mes_md_product_sip`;
+CREATE TABLE `mes_md_product_sip` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT 'SIP 编号',
+  `item_id` bigint NOT NULL COMMENT '物料产品 ID',
+  `sort` int DEFAULT NULL COMMENT '排列顺序',
+  `process_id` bigint DEFAULT NULL COMMENT '工序 ID',
+  `title` varchar(255) DEFAULT NULL COMMENT '标题',
+  `description` varchar(500) DEFAULT NULL COMMENT '详细描述',
+  `url` varchar(255) DEFAULT NULL COMMENT '图片地址',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 产品标准检验程序表（SIP）' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_md_product_sop
+DROP TABLE IF EXISTS `mes_md_product_sop`;
+CREATE TABLE `mes_md_product_sop` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT 'SOP 编号',
+  `item_id` bigint NOT NULL COMMENT '物料产品 ID',
+  `sort` int DEFAULT NULL COMMENT '排列顺序',
+  `process_id` bigint DEFAULT NULL COMMENT '工序 ID',
+  `title` varchar(255) DEFAULT NULL COMMENT '标题',
+  `description` varchar(500) DEFAULT NULL COMMENT '详细描述',
+  `url` varchar(255) DEFAULT NULL COMMENT '图片地址',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 产品标准作业程序表（SOP）' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_md_unit_measure
+DROP TABLE IF EXISTS `mes_md_unit_measure`;
+CREATE TABLE `mes_md_unit_measure` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '单位编号',
+  `code` varchar(64) NOT NULL COMMENT '单位编码',
+  `name` varchar(255) NOT NULL COMMENT '单位名称',
+  `primary_flag` bit(1) NOT NULL DEFAULT b'1' COMMENT '是否主单位',
+  `primary_id` bigint DEFAULT NULL COMMENT '主单位编号',
+  `change_rate` decimal(12,4) DEFAULT NULL COMMENT '与主单位换算比例',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 计量单位表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_md_vendor
+DROP TABLE IF EXISTS `mes_md_vendor`;
+CREATE TABLE `mes_md_vendor` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '供应商编号',
+  `code` varchar(64) NOT NULL COMMENT '供应商编码',
+  `name` varchar(255) NOT NULL COMMENT '供应商名称',
+  `nickname` varchar(255) DEFAULT NULL COMMENT '供应商简称',
+  `english_name` varchar(255) DEFAULT NULL COMMENT '供应商英文名称',
+  `description` varchar(500) DEFAULT NULL COMMENT '供应商简介',
+  `logo` varchar(255) DEFAULT NULL COMMENT '供应商LOGO地址',
+  `level` varchar(64) DEFAULT NULL COMMENT '供应商等级',
+  `score` int DEFAULT NULL COMMENT '供应商评分',
+  `address` varchar(500) DEFAULT NULL COMMENT '供应商地址',
+  `website` varchar(255) DEFAULT NULL COMMENT '供应商官网地址',
+  `email` varchar(255) DEFAULT NULL COMMENT '供应商邮箱地址',
+  `telephone` varchar(64) DEFAULT NULL COMMENT '供应商电话',
+  `contact1_name` varchar(64) DEFAULT NULL COMMENT '联系人1',
+  `contact1_telephone` varchar(64) DEFAULT NULL COMMENT '联系人1-电话',
+  `contact1_email` varchar(255) DEFAULT NULL COMMENT '联系人1-邮箱',
+  `contact2_name` varchar(64) DEFAULT NULL COMMENT '联系人2',
+  `contact2_telephone` varchar(64) DEFAULT NULL COMMENT '联系人2-电话',
+  `contact2_email` varchar(255) DEFAULT NULL COMMENT '联系人2-邮箱',
+  `credit_code` varchar(64) DEFAULT NULL COMMENT '统一社会信用代码',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 供应商表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_md_workshop
+DROP TABLE IF EXISTS `mes_md_workshop`;
+CREATE TABLE `mes_md_workshop` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '车间编号',
+  `code` varchar(64) NOT NULL COMMENT '车间编码',
+  `name` varchar(100) NOT NULL COMMENT '车间名称',
+  `area` decimal(12,2) DEFAULT NULL COMMENT '面积',
+  `charge_user_id` bigint DEFAULT NULL COMMENT '负责人用户 ID',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态（0开启 1关闭）',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_code` (`code`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 车间表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_md_workstation
+DROP TABLE IF EXISTS `mes_md_workstation`;
+CREATE TABLE `mes_md_workstation` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '工作站编号',
+  `code` varchar(64) NOT NULL COMMENT '工作站编码',
+  `name` varchar(100) NOT NULL COMMENT '工作站名称',
+  `address` varchar(255) DEFAULT NULL COMMENT '工作站地点',
+  `workshop_id` bigint NOT NULL COMMENT '所在车间 ID',
+  `process_id` bigint DEFAULT NULL COMMENT '工序 ID',
+  `warehouse_id` bigint DEFAULT NULL COMMENT '线边库 ID',
+  `location_id` bigint DEFAULT NULL COMMENT '库区 ID',
+  `area_id` bigint DEFAULT NULL COMMENT '库位 ID',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态（0开启 1关闭）',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_code` (`code`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 工作站表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_md_workstation_machine
+DROP TABLE IF EXISTS `mes_md_workstation_machine`;
+CREATE TABLE `mes_md_workstation_machine` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `workstation_id` bigint NOT NULL COMMENT '工作站 ID',
+  `machinery_id` bigint NOT NULL COMMENT '设备 ID',
+  `quantity` int NOT NULL DEFAULT '1' COMMENT '数量',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 工作站-设备资源表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_md_workstation_tool
+DROP TABLE IF EXISTS `mes_md_workstation_tool`;
+CREATE TABLE `mes_md_workstation_tool` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `workstation_id` bigint NOT NULL COMMENT '工作站 ID',
+  `tool_type_id` bigint NOT NULL COMMENT '工具类型 ID',
+  `quantity` int NOT NULL DEFAULT '1' COMMENT '数量',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 工作站-工装夹具资源表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_md_workstation_worker
+DROP TABLE IF EXISTS `mes_md_workstation_worker`;
+CREATE TABLE `mes_md_workstation_worker` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `workstation_id` bigint NOT NULL COMMENT '工作站 ID',
+  `post_id` bigint NOT NULL COMMENT '岗位 ID',
+  `quantity` int NOT NULL DEFAULT '1' COMMENT '数量',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 工作站-人力资源表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_pro_andon_config
+DROP TABLE IF EXISTS `mes_pro_andon_config`;
+CREATE TABLE `mes_pro_andon_config` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `reason` varchar(500) NOT NULL COMMENT '呼叫原因',
+  `level` tinyint NOT NULL DEFAULT '3' COMMENT '级别',
+  `handler_role_id` bigint DEFAULT NULL COMMENT '处置人角色编号',
+  `handler_user_id` bigint DEFAULT NULL COMMENT '处置人编号',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 安灯呼叫配置' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_pro_andon_record
+DROP TABLE IF EXISTS `mes_pro_andon_record`;
+CREATE TABLE `mes_pro_andon_record` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `config_id` bigint NOT NULL COMMENT '安灯配置编号',
+  `workstation_id` bigint NOT NULL COMMENT '工作站编号',
+  `user_id` bigint NOT NULL COMMENT '发起用户编号',
+  `work_order_id` bigint DEFAULT NULL COMMENT '生产工单编号',
+  `process_id` bigint DEFAULT NULL COMMENT '工序编号',
+  `reason` varchar(500) NOT NULL COMMENT '呼叫原因',
+  `level` tinyint NOT NULL DEFAULT '3' COMMENT '级别',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '处置状态',
+  `handle_time` datetime DEFAULT NULL COMMENT '处置时间',
+  `handler_user_id` bigint DEFAULT NULL COMMENT '处置人编号',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 安灯呼叫记录' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_pro_card
+DROP TABLE IF EXISTS `mes_pro_card`;
+CREATE TABLE `mes_pro_card` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(64) NOT NULL COMMENT '流转卡编码',
+  `work_order_id` bigint NOT NULL COMMENT '生产工单编号',
+  `item_id` bigint NOT NULL COMMENT '产品物料编号',
+  `batch_code` varchar(64) DEFAULT NULL COMMENT '批次号',
+  `transfered_quantity` decimal(14,2) NOT NULL DEFAULT '0.00' COMMENT '流转数量',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 生产流转卡' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_pro_card_process
+DROP TABLE IF EXISTS `mes_pro_card_process`;
+CREATE TABLE `mes_pro_card_process` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `card_id` bigint NOT NULL COMMENT '流转卡编号',
+  `sort` int DEFAULT NULL COMMENT '序号',
+  `process_id` bigint DEFAULT NULL COMMENT '工序编号',
+  `input_time` datetime DEFAULT NULL COMMENT '进入工序时间',
+  `output_time` datetime DEFAULT NULL COMMENT '出工序时间',
+  `input_quantity` decimal(14,2) DEFAULT NULL COMMENT '投入数量',
+  `output_quantity` decimal(14,2) DEFAULT NULL COMMENT '产出数量',
+  `unqualified_quantity` decimal(14,2) DEFAULT NULL COMMENT '不合格品数量',
+  `workstation_id` bigint DEFAULT NULL COMMENT '工位编号',
+  `user_id` bigint DEFAULT NULL COMMENT '操作人编号',
+  `ipqc_id` bigint DEFAULT NULL COMMENT '过程检验单编号',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_card_id` (`card_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 流转卡工序记录' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_pro_feedback
+DROP TABLE IF EXISTS `mes_pro_feedback`;
+CREATE TABLE `mes_pro_feedback` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(64) NOT NULL COMMENT '报工单编号',
+  `type` tinyint NOT NULL COMMENT '报工类型',
+  `channel` varchar(64) DEFAULT NULL COMMENT '报工途径',
+  `feedback_time` datetime DEFAULT NULL COMMENT '报工时间',
+  `workstation_id` bigint NOT NULL COMMENT '工作站编号',
+  `route_id` bigint NOT NULL COMMENT '工艺路线编号',
+  `process_id` bigint NOT NULL COMMENT '工序编号',
+  `work_order_id` bigint NOT NULL COMMENT '生产工单编号',
+  `task_id` bigint NOT NULL COMMENT '生产任务编号',
+  `item_id` bigint NOT NULL COMMENT '产品物料编号',
+  `expire_date` datetime DEFAULT NULL COMMENT '过期日期',
+  `lot_number` varchar(64) DEFAULT NULL COMMENT '生产批号',
+  `scheduled_quantity` decimal(14,2) NOT NULL DEFAULT '0.00' COMMENT '排产数量',
+  `feedback_quantity` decimal(14,2) NOT NULL DEFAULT '0.00' COMMENT '本次报工数量',
+  `qualified_quantity` decimal(14,2) NOT NULL DEFAULT '0.00' COMMENT '合格品数量',
+  `unqualified_quantity` decimal(14,2) NOT NULL DEFAULT '0.00' COMMENT '不良品数量',
+  `uncheck_quantity` decimal(14,2) NOT NULL DEFAULT '0.00' COMMENT '待检测数量',
+  `labor_scrap_quantity` decimal(14,2) NOT NULL DEFAULT '0.00' COMMENT '工废数量',
+  `material_scrap_quantity` decimal(14,2) NOT NULL DEFAULT '0.00' COMMENT '料废数量',
+  `other_scrap_quantity` decimal(14,2) NOT NULL DEFAULT '0.00' COMMENT '其他废品数量',
+  `feedback_user_id` bigint DEFAULT NULL COMMENT '报工用户编号',
+  `approve_user_id` bigint DEFAULT NULL COMMENT '审核用户编号',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 生产报工' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_pro_process
+DROP TABLE IF EXISTS `mes_pro_process`;
+CREATE TABLE `mes_pro_process` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(64) NOT NULL COMMENT '工序编码',
+  `name` varchar(255) NOT NULL COMMENT '工序名称',
+  `attention` varchar(1000) DEFAULT NULL COMMENT '工艺要求',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 生产工序' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_pro_process_content
+DROP TABLE IF EXISTS `mes_pro_process_content`;
+CREATE TABLE `mes_pro_process_content` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `process_id` bigint NOT NULL COMMENT '工序编号',
+  `sort` int NOT NULL DEFAULT '0' COMMENT '顺序编号',
+  `content` varchar(500) DEFAULT NULL COMMENT '步骤说明',
+  `device` varchar(255) DEFAULT NULL COMMENT '辅助设备',
+  `material` varchar(255) DEFAULT NULL COMMENT '辅助材料',
+  `doc_url` varchar(255) DEFAULT NULL COMMENT '材料文档 URL',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_process_id` (`process_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 生产工序内容' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_pro_route
+DROP TABLE IF EXISTS `mes_pro_route`;
+CREATE TABLE `mes_pro_route` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(64) NOT NULL COMMENT '工艺路线编码',
+  `name` varchar(255) NOT NULL COMMENT '工艺路线名称',
+  `description` varchar(500) DEFAULT NULL COMMENT '工艺路线说明',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 工艺路线表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_pro_route_process
+DROP TABLE IF EXISTS `mes_pro_route_process`;
+CREATE TABLE `mes_pro_route_process` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `route_id` bigint NOT NULL COMMENT '工艺路线编号',
+  `process_id` bigint NOT NULL COMMENT '工序编号',
+  `sort` int NOT NULL DEFAULT '1' COMMENT '序号',
+  `next_process_id` bigint DEFAULT NULL COMMENT '下一道工序编号',
+  `link_type` tinyint NOT NULL DEFAULT '0' COMMENT '与下一道工序关系',
+  `prepare_time` int DEFAULT '0' COMMENT '准备时间（分钟）',
+  `wait_time` int DEFAULT '0' COMMENT '等待时间（分钟）',
+  `color_code` char(7) DEFAULT '#00AEF3' COMMENT '甘特图显示颜色',
+  `key_flag` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否关键工序',
+  `check_flag` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否质检工序',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 工艺路线工序表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_pro_route_product
+DROP TABLE IF EXISTS `mes_pro_route_product`;
+CREATE TABLE `mes_pro_route_product` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `route_id` bigint NOT NULL COMMENT '工艺路线编号',
+  `item_id` bigint NOT NULL COMMENT '产品物料编号',
+  `quantity` int DEFAULT '1' COMMENT '生产数量',
+  `production_time` decimal(12,2) DEFAULT '1.00' COMMENT '生产用时',
+  `time_unit_type` varchar(64) DEFAULT 'MINUTE' COMMENT '时间单位',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 工艺路线产品表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_pro_route_product_bom
+DROP TABLE IF EXISTS `mes_pro_route_product_bom`;
+CREATE TABLE `mes_pro_route_product_bom` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `route_id` bigint NOT NULL COMMENT '工艺路线编号',
+  `process_id` bigint NOT NULL COMMENT '工序编号',
+  `product_id` bigint NOT NULL COMMENT '产品物料编号',
+  `item_id` bigint NOT NULL COMMENT 'BOM 物料编号',
+  `quantity` decimal(12,2) DEFAULT '1.00' COMMENT '用料比例',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 工艺路线产品 BOM 表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_pro_task
+DROP TABLE IF EXISTS `mes_pro_task`;
+CREATE TABLE `mes_pro_task` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(64) NOT NULL COMMENT '任务编码',
+  `name` varchar(255) NOT NULL COMMENT '任务名称',
+  `work_order_id` bigint NOT NULL COMMENT '生产工单编号',
+  `workstation_id` bigint NOT NULL COMMENT '工作站编号',
+  `route_id` bigint NOT NULL COMMENT '工艺路线编号',
+  `process_id` bigint NOT NULL COMMENT '工序编号',
+  `item_id` bigint NOT NULL COMMENT '产品物料编号',
+  `quantity` decimal(14,2) NOT NULL DEFAULT '0.00' COMMENT '排产数量',
+  `produced_quantity` decimal(14,2) NOT NULL DEFAULT '0.00' COMMENT '已生产数量',
+  `qualify_quantity` decimal(14,2) NOT NULL DEFAULT '0.00' COMMENT '合格品数量',
+  `unqualify_quantity` decimal(14,2) NOT NULL DEFAULT '0.00' COMMENT '不良品数量',
+  `changed_quantity` decimal(14,2) NOT NULL DEFAULT '0.00' COMMENT '调整数量',
+  `client_id` bigint DEFAULT NULL COMMENT '客户编号',
+  `start_time` datetime DEFAULT NULL COMMENT '开始生产时间',
+  `duration` int NOT NULL DEFAULT '1' COMMENT '生产时长（工作日，1=8小时）',
+  `end_time` datetime DEFAULT NULL COMMENT '结束生产时间',
+  `color_code` char(7) DEFAULT '#00AEF3' COMMENT '甘特图显示颜色',
+  `finish_date` datetime DEFAULT NULL COMMENT '完成日期',
+  `cancel_date` datetime DEFAULT NULL COMMENT '取消日期',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '任务状态',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 生产任务' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_pro_task_issue
+DROP TABLE IF EXISTS `mes_pro_task_issue`;
+CREATE TABLE `mes_pro_task_issue` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `task_id` bigint NOT NULL COMMENT '生产任务编号',
+  `work_order_id` bigint DEFAULT NULL COMMENT '生产工单编号',
+  `workstation_id` bigint DEFAULT NULL COMMENT '工作站编号',
+  `source_doc_type` varchar(64) DEFAULT NULL COMMENT '来源单据类型',
+  `source_doc_id` bigint NOT NULL COMMENT '来源单据编号',
+  `source_line_id` bigint DEFAULT NULL COMMENT '来源单据行编号',
+  `source_doc_code` varchar(64) DEFAULT NULL COMMENT '来源单据编码',
+  `batch_code` varchar(64) DEFAULT NULL COMMENT '投料批次',
+  `item_id` bigint DEFAULT NULL COMMENT '产品物料编号',
+  `unit_measure_id` bigint DEFAULT NULL COMMENT '单位编号',
+  `issued_quantity` decimal(12,2) DEFAULT '0.00' COMMENT '总投料数量',
+  `available_quantity` decimal(12,2) DEFAULT '0.00' COMMENT '当前可用数量',
+  `used_quantity` decimal(12,2) DEFAULT '0.00' COMMENT '当前使用数量',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 生产任务投料' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_pro_work_order
+DROP TABLE IF EXISTS `mes_pro_work_order`;
+CREATE TABLE `mes_pro_work_order` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(64) NOT NULL COMMENT '工单编码',
+  `name` varchar(255) NOT NULL COMMENT '工单名称',
+  `type` tinyint NOT NULL DEFAULT '1' COMMENT '工单类型',
+  `order_source_type` tinyint NOT NULL COMMENT '来源类型',
+  `order_source_code` varchar(64) DEFAULT NULL COMMENT '来源单据编号',
+  `product_id` bigint NOT NULL COMMENT '产品编号',
+  `quantity` decimal(14,2) NOT NULL DEFAULT '0.00' COMMENT '生产数量',
+  `quantity_produced` decimal(14,2) NOT NULL DEFAULT '0.00' COMMENT '已生产数量',
+  `quantity_changed` decimal(14,2) NOT NULL DEFAULT '0.00' COMMENT '调整数量',
+  `quantity_scheduled` decimal(14,2) NOT NULL DEFAULT '0.00' COMMENT '已排产数量',
+  `client_id` bigint DEFAULT NULL COMMENT '客户编号',
+  `vendor_id` bigint DEFAULT NULL COMMENT '供应商编号',
+  `batch_code` varchar(64) DEFAULT NULL COMMENT '批次号',
+  `request_date` datetime NOT NULL COMMENT '需求日期',
+  `parent_id` bigint NOT NULL DEFAULT '0' COMMENT '父工单编号',
+  `finish_date` datetime DEFAULT NULL COMMENT '完成时间',
+  `cancel_date` datetime DEFAULT NULL COMMENT '取消时间',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '工单状态',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 生产工单' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_pro_work_order_bom
+DROP TABLE IF EXISTS `mes_pro_work_order_bom`;
+CREATE TABLE `mes_pro_work_order_bom` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `work_order_id` bigint NOT NULL COMMENT '生产工单编号',
+  `item_id` bigint NOT NULL COMMENT 'BOM 物料编号',
+  `quantity` decimal(14,2) NOT NULL DEFAULT '0.00' COMMENT '预计使用量',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 生产工单 BOM' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_pro_work_record
+DROP TABLE IF EXISTS `mes_pro_work_record`;
+CREATE TABLE `mes_pro_work_record` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `user_id` bigint NOT NULL COMMENT '用户编号',
+  `workstation_id` bigint NOT NULL COMMENT '工作站编号',
+  `type` tinyint NOT NULL COMMENT '当前状态',
+  `clock_in_time` datetime DEFAULT NULL COMMENT '上工时间',
+  `clock_out_time` datetime DEFAULT NULL COMMENT '下工时间',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_user_id` (`user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 当前绑定状态快照' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_pro_work_record_log
+DROP TABLE IF EXISTS `mes_pro_work_record_log`;
+CREATE TABLE `mes_pro_work_record_log` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `user_id` bigint NOT NULL COMMENT '用户编号',
+  `workstation_id` bigint NOT NULL COMMENT '工作站编号',
+  `type` tinyint NOT NULL COMMENT '操作类型',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 上下工记录流水' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_qc_defect
+DROP TABLE IF EXISTS `mes_qc_defect`;
+CREATE TABLE `mes_qc_defect` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(64) NOT NULL COMMENT '缺陷编码',
+  `name` varchar(500) NOT NULL COMMENT '缺陷描述',
+  `type` tinyint NOT NULL COMMENT '检测项类型（枚举：MesQcDefectTypeEnum）',
+  `level` int NOT NULL COMMENT '缺陷等级',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 缺陷类型表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_qc_defect_record
+DROP TABLE IF EXISTS `mes_qc_defect_record`;
+CREATE TABLE `mes_qc_defect_record` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `qc_type` int NOT NULL DEFAULT '1' COMMENT '检验类型',
+  `qc_id` bigint NOT NULL COMMENT '检验单ID',
+  `line_id` bigint NOT NULL COMMENT '检验行ID',
+  `name` varchar(500) NOT NULL COMMENT '缺陷描述',
+  `level` int NOT NULL COMMENT '缺陷等级',
+  `quantity` int DEFAULT '1' COMMENT '缺陷数量',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_qc_defect_record_type_qc` (`qc_type`,`qc_id`) USING BTREE,
+  KEY `idx_qc_defect_record_type_qc_line` (`qc_type`,`qc_id`,`line_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 质检缺陷记录' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_qc_indicator
+DROP TABLE IF EXISTS `mes_qc_indicator`;
+CREATE TABLE `mes_qc_indicator` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(64) NOT NULL COMMENT '检测项编码',
+  `name` varchar(255) NOT NULL COMMENT '检测项名称',
+  `type` tinyint NOT NULL,
+  `tool` varchar(255) DEFAULT NULL COMMENT '检测工具',
+  `result_type` tinyint NOT NULL COMMENT '结果值类型',
+  `result_specification` varchar(255) DEFAULT NULL COMMENT '结果值属性',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 质检指标' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_qc_indicator_result
+DROP TABLE IF EXISTS `mes_qc_indicator_result`;
+CREATE TABLE `mes_qc_indicator_result` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(64) DEFAULT NULL COMMENT '样品编号',
+  `qc_id` bigint NOT NULL COMMENT '关联质检单ID（IQC/IPQC/OQC/RQC 的 id）',
+  `qc_type` tinyint NOT NULL COMMENT '质检类型',
+  `item_id` bigint DEFAULT NULL COMMENT '产品物料ID（关联 mes_md_item）',
+  `sn` varchar(255) DEFAULT NULL COMMENT '物资SN',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_qc_id` (`qc_id`) USING BTREE,
+  KEY `idx_item_id` (`item_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 检验结果记录' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_qc_indicator_result_detail
+DROP TABLE IF EXISTS `mes_qc_indicator_result_detail`;
+CREATE TABLE `mes_qc_indicator_result_detail` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `result_id` bigint NOT NULL COMMENT '关联检验结果ID（关联 mes_qc_indicator_result）',
+  `indicator_id` bigint DEFAULT NULL COMMENT '检测指标ID（关联 mes_qc_indicator）',
+  `value` varchar(500) DEFAULT NULL COMMENT '检测值（统一存为字符串）',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_result_id` (`result_id`) USING BTREE,
+  KEY `idx_indicator_id` (`indicator_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 检验结果明细记录' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_qc_ipqc
+DROP TABLE IF EXISTS `mes_qc_ipqc`;
+CREATE TABLE `mes_qc_ipqc` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(64) NOT NULL COMMENT '检验单编号',
+  `name` varchar(500) NOT NULL COMMENT '检验单名称',
+  `type` tinyint NOT NULL COMMENT 'IPQC 检验类型',
+  `template_id` bigint NOT NULL COMMENT '检验模板ID',
+  `source_doc_type` int DEFAULT NULL COMMENT '来源单据类型',
+  `source_doc_id` bigint DEFAULT NULL COMMENT '来源单据ID',
+  `source_line_id` bigint DEFAULT NULL COMMENT '来源单据行ID',
+  `source_doc_code` varchar(64) DEFAULT NULL COMMENT '来源单据编号（冗余）',
+  `work_order_id` bigint NOT NULL COMMENT '生产工单ID',
+  `task_id` bigint DEFAULT NULL COMMENT '生产任务ID',
+  `workstation_id` bigint NOT NULL COMMENT '工位ID',
+  `process_id` bigint DEFAULT NULL COMMENT '工序ID',
+  `item_id` bigint NOT NULL COMMENT '产品物料ID',
+  `check_quantity` decimal(14,2) DEFAULT NULL COMMENT '检测数量',
+  `qualified_quantity` decimal(14,2) DEFAULT '0.00' COMMENT '合格品数量',
+  `unqualified_quantity` decimal(14,2) DEFAULT '0.00' COMMENT '不合格品数量',
+  `labor_scrap_quantity` decimal(14,2) DEFAULT '0.00' COMMENT '工废数量',
+  `material_scrap_quantity` decimal(14,2) DEFAULT '0.00' COMMENT '料废数量',
+  `other_scrap_quantity` decimal(14,2) DEFAULT '0.00' COMMENT '其他废品数量',
+  `critical_rate` decimal(14,2) DEFAULT '0.00' COMMENT '致命缺陷率（%）',
+  `major_rate` decimal(14,2) DEFAULT '0.00' COMMENT '严重缺陷率（%）',
+  `minor_rate` decimal(14,2) DEFAULT '0.00' COMMENT '轻微缺陷率（%）',
+  `critical_quantity` int DEFAULT '0' COMMENT '致命缺陷数量',
+  `major_quantity` int DEFAULT '0' COMMENT '严重缺陷数量',
+  `minor_quantity` int DEFAULT '0' COMMENT '轻微缺陷数量',
+  `check_result` tinyint DEFAULT NULL COMMENT '检测结果',
+  `inspect_date` datetime DEFAULT NULL COMMENT '检测日期',
+  `inspector_user_id` bigint DEFAULT NULL COMMENT '检测人员用户 ID',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_code` (`code`) USING BTREE,
+  KEY `idx_work_order_id` (`work_order_id`) USING BTREE,
+  KEY `idx_workstation_id` (`workstation_id`) USING BTREE,
+  KEY `idx_item_id` (`item_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 过程检验单（IPQC）' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_qc_ipqc_line
+DROP TABLE IF EXISTS `mes_qc_ipqc_line`;
+CREATE TABLE `mes_qc_ipqc_line` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `ipqc_id` bigint NOT NULL COMMENT '过程检验单ID',
+  `indicator_id` bigint NOT NULL COMMENT '检测指标ID',
+  `tool` varchar(255) DEFAULT NULL COMMENT '检测工具',
+  `check_method` varchar(500) DEFAULT NULL COMMENT '检测方法',
+  `standard_value` decimal(14,4) DEFAULT NULL COMMENT '标准值',
+  `unit_measure_id` bigint DEFAULT NULL COMMENT '计量单位ID',
+  `max_threshold` decimal(14,4) DEFAULT NULL COMMENT '误差上限',
+  `min_threshold` decimal(14,4) DEFAULT NULL COMMENT '误差下限',
+  `critical_quantity` int DEFAULT '0' COMMENT '致命缺陷数量',
+  `major_quantity` int DEFAULT '0' COMMENT '严重缺陷数量',
+  `minor_quantity` int DEFAULT '0' COMMENT '轻微缺陷数量',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_ipqc_id` (`ipqc_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 过程检验单行' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_qc_iqc
+DROP TABLE IF EXISTS `mes_qc_iqc`;
+CREATE TABLE `mes_qc_iqc` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(64) NOT NULL COMMENT '检验单编号',
+  `name` varchar(500) NOT NULL COMMENT '检验单名称',
+  `template_id` bigint NOT NULL COMMENT '检验模板ID',
+  `source_doc_type` tinyint DEFAULT NULL COMMENT '来源单据类型',
+  `source_doc_id` bigint DEFAULT NULL COMMENT '来源单据ID',
+  `source_line_id` bigint DEFAULT NULL COMMENT '来源单据行ID',
+  `source_doc_code` varchar(64) DEFAULT NULL COMMENT '来源单据编号（冗余）',
+  `vendor_id` bigint NOT NULL COMMENT '供应商ID',
+  `vendor_batch` varchar(64) DEFAULT NULL COMMENT '供应商批次号',
+  `item_id` bigint NOT NULL COMMENT '产品物料ID',
+  `received_quantity` decimal(14,2) NOT NULL COMMENT '本次接收数量',
+  `check_quantity` decimal(14,2) DEFAULT NULL COMMENT '本次检测数量',
+  `qualified_quantity` decimal(14,2) DEFAULT '0.00' COMMENT '合格品数量',
+  `unqualified_quantity` decimal(14,2) DEFAULT '0.00' COMMENT '不合格品数量',
+  `critical_rate` decimal(14,2) DEFAULT '0.00' COMMENT '致命缺陷率（%）',
+  `major_rate` decimal(14,2) DEFAULT '0.00' COMMENT '严重缺陷率（%）',
+  `minor_rate` decimal(14,2) DEFAULT '0.00' COMMENT '轻微缺陷率（%）',
+  `critical_quantity` int DEFAULT '0' COMMENT '致命缺陷数量',
+  `major_quantity` int DEFAULT '0' COMMENT '严重缺陷数量',
+  `minor_quantity` int DEFAULT '0' COMMENT '轻微缺陷数量',
+  `check_result` tinyint DEFAULT NULL COMMENT '检测结果',
+  `receive_date` datetime DEFAULT NULL COMMENT '来料日期',
+  `inspect_date` datetime DEFAULT NULL COMMENT '检测日期',
+  `inspector_user_id` bigint DEFAULT NULL COMMENT '检测人员用户 ID',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_code` (`code`) USING BTREE,
+  KEY `idx_vendor_id` (`vendor_id`) USING BTREE,
+  KEY `idx_item_id` (`item_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 来料检验单（IQC）' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_qc_iqc_line
+DROP TABLE IF EXISTS `mes_qc_iqc_line`;
+CREATE TABLE `mes_qc_iqc_line` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `iqc_id` bigint NOT NULL COMMENT '来料检验单ID',
+  `indicator_id` bigint NOT NULL COMMENT '检测指标ID',
+  `tool` varchar(255) DEFAULT NULL COMMENT '检测工具',
+  `check_method` varchar(500) DEFAULT NULL COMMENT '检测方法',
+  `standard_value` decimal(14,4) DEFAULT NULL COMMENT '标准值',
+  `unit_measure_id` bigint DEFAULT NULL COMMENT '计量单位ID',
+  `max_threshold` decimal(14,4) DEFAULT NULL COMMENT '误差上限',
+  `min_threshold` decimal(14,4) DEFAULT NULL COMMENT '误差下限',
+  `critical_quantity` int DEFAULT '0' COMMENT '致命缺陷数量',
+  `major_quantity` int DEFAULT '0' COMMENT '严重缺陷数量',
+  `minor_quantity` int DEFAULT '0' COMMENT '轻微缺陷数量',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_iqc_id` (`iqc_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 来料检验单行' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_qc_oqc
+DROP TABLE IF EXISTS `mes_qc_oqc`;
+CREATE TABLE `mes_qc_oqc` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(64) NOT NULL COMMENT '检验单编号',
+  `name` varchar(500) NOT NULL COMMENT '检验单名称',
+  `template_id` bigint NOT NULL COMMENT '检验模板ID（关联 mes_qc_template）',
+  `source_doc_type` tinyint DEFAULT NULL COMMENT '来源单据类型',
+  `source_doc_id` bigint DEFAULT NULL COMMENT '来源单据ID',
+  `source_line_id` bigint DEFAULT NULL COMMENT '来源单据行ID',
+  `source_doc_code` varchar(64) DEFAULT NULL COMMENT '来源单据编号',
+  `client_id` bigint NOT NULL COMMENT '客户ID（关联 mes_md_client）',
+  `batch_code` varchar(64) DEFAULT NULL COMMENT '批次号',
+  `item_id` bigint NOT NULL COMMENT '产品物料ID（关联 mes_md_item）',
+  `min_check_quantity` int DEFAULT '1' COMMENT '最低检测数',
+  `max_unqualified_quantity` int DEFAULT '0' COMMENT '最大不合格数',
+  `out_quantity` decimal(14,2) NOT NULL COMMENT '本次出货数量',
+  `check_quantity` decimal(14,2) DEFAULT NULL COMMENT '本次检测数量',
+  `qualified_quantity` decimal(14,2) DEFAULT '0.00' COMMENT '合格品数量',
+  `unqualified_quantity` decimal(14,2) DEFAULT '0.00' COMMENT '不合格品数量',
+  `critical_rate` decimal(14,2) DEFAULT '0.00' COMMENT '致命缺陷率（%）',
+  `major_rate` decimal(14,2) DEFAULT '0.00' COMMENT '严重缺陷率（%）',
+  `minor_rate` decimal(14,2) DEFAULT '0.00' COMMENT '轻微缺陷率（%）',
+  `critical_quantity` int DEFAULT '0' COMMENT '致命缺陷数量',
+  `major_quantity` int DEFAULT '0' COMMENT '严重缺陷数量',
+  `minor_quantity` int DEFAULT '0' COMMENT '轻微缺陷数量',
+  `check_result` tinyint DEFAULT NULL COMMENT '检测结果（枚举 MesQcCheckResultEnum）',
+  `out_date` datetime DEFAULT NULL COMMENT '出货日期',
+  `inspect_date` datetime DEFAULT NULL COMMENT '检测日期',
+  `inspector_user_id` bigint DEFAULT NULL COMMENT '检测人员用户 ID',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_code` (`code`) USING BTREE,
+  KEY `idx_client_id` (`client_id`) USING BTREE,
+  KEY `idx_item_id` (`item_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 出货检验单（OQC）' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_qc_oqc_line
+DROP TABLE IF EXISTS `mes_qc_oqc_line`;
+CREATE TABLE `mes_qc_oqc_line` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `oqc_id` bigint NOT NULL COMMENT '出货检验单ID（关联 mes_qc_oqc）',
+  `indicator_id` bigint NOT NULL COMMENT '检测指标ID（关联 mes_qc_indicator）',
+  `tool` varchar(255) DEFAULT NULL COMMENT '检测工具（冗余自 mes_qc_indicator）',
+  `check_method` varchar(500) DEFAULT NULL COMMENT '检测方法',
+  `standard_value` decimal(14,4) DEFAULT NULL COMMENT '标准值',
+  `unit_measure_id` bigint DEFAULT NULL COMMENT '计量单位ID（关联 mes_md_unit_measure）',
+  `max_threshold` decimal(14,4) DEFAULT NULL COMMENT '误差上限',
+  `min_threshold` decimal(14,4) DEFAULT NULL COMMENT '误差下限',
+  `critical_quantity` int DEFAULT '0' COMMENT '致命缺陷数量',
+  `major_quantity` int DEFAULT '0' COMMENT '严重缺陷数量',
+  `minor_quantity` int DEFAULT '0' COMMENT '轻微缺陷数量',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_oqc_id` (`oqc_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 出货检验单行' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_qc_rqc
+DROP TABLE IF EXISTS `mes_qc_rqc`;
+CREATE TABLE `mes_qc_rqc` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(64) NOT NULL COMMENT '检验单编号',
+  `name` varchar(500) NOT NULL COMMENT '检验单名称',
+  `template_id` bigint NOT NULL COMMENT '检验模板ID（关联 mes_qc_template）',
+  `source_doc_type` tinyint DEFAULT NULL COMMENT '来源单据类型',
+  `source_doc_id` bigint DEFAULT NULL COMMENT '来源单据ID',
+  `source_line_id` bigint DEFAULT NULL COMMENT '来源单据行ID',
+  `source_doc_code` varchar(64) DEFAULT NULL COMMENT '来源单据编码（冗余）',
+  `type` int DEFAULT NULL COMMENT '检验类型',
+  `item_id` bigint NOT NULL COMMENT '产品物料ID（关联 mes_md_item）',
+  `batch_code` varchar(128) DEFAULT NULL COMMENT '批次号',
+  `check_quantity` decimal(14,2) DEFAULT NULL COMMENT '检测数量',
+  `qualified_quantity` decimal(14,2) DEFAULT '0.00' COMMENT '合格品数量',
+  `unqualified_quantity` decimal(14,2) DEFAULT '0.00' COMMENT '不合格数量',
+  `critical_rate` decimal(5,2) DEFAULT '0.00' COMMENT '致命缺陷率（%）',
+  `major_rate` decimal(5,2) DEFAULT '0.00' COMMENT '严重缺陷率（%）',
+  `minor_rate` decimal(5,2) DEFAULT '0.00' COMMENT '轻微缺陷率（%）',
+  `critical_quantity` int DEFAULT '0' COMMENT '致命缺陷数量',
+  `major_quantity` int DEFAULT '0' COMMENT '严重缺陷数量',
+  `minor_quantity` int DEFAULT '0' COMMENT '轻微缺陷数量',
+  `check_result` tinyint DEFAULT NULL COMMENT '检测结果（枚举 MesQcCheckResultEnum）',
+  `inspect_date` datetime DEFAULT NULL COMMENT '检测日期',
+  `inspector_user_id` bigint DEFAULT NULL COMMENT '检测人员用户 ID',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_code` (`code`) USING BTREE,
+  KEY `idx_item_id` (`item_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 退货检验单（RQC）' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_qc_rqc_line
+DROP TABLE IF EXISTS `mes_qc_rqc_line`;
+CREATE TABLE `mes_qc_rqc_line` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `rqc_id` bigint NOT NULL COMMENT '退货检验单ID（关联 mes_qc_rqc）',
+  `indicator_id` bigint NOT NULL COMMENT '检测指标ID（关联 mes_qc_indicator）',
+  `tool` varchar(255) DEFAULT NULL COMMENT '检测工具',
+  `check_method` varchar(500) DEFAULT NULL COMMENT '检测方法',
+  `standard_value` decimal(14,4) DEFAULT NULL COMMENT '标准值',
+  `unit_measure_id` bigint DEFAULT NULL COMMENT '计量单位ID（关联 mes_md_unit_measure）',
+  `max_threshold` decimal(14,4) DEFAULT NULL COMMENT '误差上限',
+  `min_threshold` decimal(14,4) DEFAULT NULL COMMENT '误差下限',
+  `critical_quantity` int DEFAULT '0' COMMENT '致命缺陷数量',
+  `major_quantity` int DEFAULT '0' COMMENT '严重缺陷数量',
+  `minor_quantity` int DEFAULT '0' COMMENT '轻微缺陷数量',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_rqc_id` (`rqc_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 退货检验行' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_qc_template
+DROP TABLE IF EXISTS `mes_qc_template`;
+CREATE TABLE `mes_qc_template` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(64) NOT NULL COMMENT '方案编号',
+  `name` varchar(255) NOT NULL COMMENT '方案名称',
+  `types` varchar(255) NOT NULL COMMENT '检测种类（逗号分隔：IQC,IPQC,OQC,RQC）',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态（0正常 1停用）',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) NOT NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='质检方案' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_qc_template_indicator
+DROP TABLE IF EXISTS `mes_qc_template_indicator`;
+CREATE TABLE `mes_qc_template_indicator` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `template_id` bigint NOT NULL COMMENT '质检方案ID',
+  `indicator_id` bigint NOT NULL COMMENT '质检指标ID（关联 mes_qc_indicator，通过 JOIN 查询指标信息）',
+  `check_method` varchar(500) DEFAULT NULL COMMENT '检测方法/检测要求',
+  `standard_value` decimal(12,4) DEFAULT NULL COMMENT '标准值',
+  `unit_measure_id` bigint DEFAULT NULL COMMENT '计量单位ID（关联 mes_md_unit_measure）',
+  `threshold_max` decimal(12,4) DEFAULT NULL COMMENT '误差上限',
+  `threshold_min` decimal(12,4) DEFAULT NULL COMMENT '误差下限',
+  `doc_url` varchar(255) DEFAULT NULL COMMENT '说明图URL',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) NOT NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='质检方案-检测指标项' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_qc_template_item
+DROP TABLE IF EXISTS `mes_qc_template_item`;
+CREATE TABLE `mes_qc_template_item` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `template_id` bigint NOT NULL COMMENT '质检方案ID',
+  `item_id` bigint NOT NULL COMMENT '产品物料ID（关联 mes_md_item，通过 ID 查询物料信息）',
+  `quantity_check` int NOT NULL DEFAULT '1' COMMENT '最低检测数',
+  `quantity_unqualified` int NOT NULL DEFAULT '0' COMMENT '最大不合格数',
+  `critical_rate` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '最大致命缺陷率（%）',
+  `major_rate` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '最大严重缺陷率（%）',
+  `minor_rate` decimal(12,2) NOT NULL DEFAULT '100.00' COMMENT '最大轻微缺陷率（%）',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) NOT NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='质检方案-产品关联' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_tm_tool
+DROP TABLE IF EXISTS `mes_tm_tool`;
+CREATE TABLE `mes_tm_tool` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(64) DEFAULT NULL COMMENT '工具编码',
+  `name` varchar(255) NOT NULL COMMENT '工具名称',
+  `brand` varchar(255) DEFAULT NULL COMMENT '品牌',
+  `specification` varchar(255) DEFAULT NULL COMMENT '型号规格',
+  `tool_type_id` bigint NOT NULL COMMENT '工具类型编号',
+  `quantity` int NOT NULL DEFAULT '1' COMMENT '数量',
+  `available_quantity` int DEFAULT NULL COMMENT '可用数量',
+  `mainten_type` tinyint DEFAULT NULL COMMENT '保养维护类型',
+  `next_mainten_period` int DEFAULT NULL COMMENT '下次保养周期（次数）',
+  `next_mainten_date` datetime DEFAULT NULL COMMENT '下次保养日期',
+  `status` tinyint NOT NULL DEFAULT '1' COMMENT '状态',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 工具台账' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_tm_tool_type
+DROP TABLE IF EXISTS `mes_tm_tool_type`;
+CREATE TABLE `mes_tm_tool_type` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(64) NOT NULL COMMENT '类型编码',
+  `name` varchar(255) NOT NULL COMMENT '类型名称',
+  `code_flag` bit(1) NOT NULL DEFAULT b'1' COMMENT '是否编码管理',
+  `mainten_type` tinyint DEFAULT NULL COMMENT '保养维护类型',
+  `mainten_period` int DEFAULT NULL COMMENT '保养周期',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 工具类型' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_arrival_notice
+DROP TABLE IF EXISTS `mes_wm_arrival_notice`;
+CREATE TABLE `mes_wm_arrival_notice` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(64) NOT NULL COMMENT '通知单编码',
+  `name` varchar(255) DEFAULT NULL COMMENT '通知单名称',
+  `purchase_order_code` varchar(64) DEFAULT NULL COMMENT '采购订单编号',
+  `vendor_id` bigint DEFAULT NULL COMMENT '供应商编号（关联 mes_md_vendor.id）',
+  `arrival_date` datetime DEFAULT NULL COMMENT '到货日期',
+  `contact_name` varchar(64) DEFAULT NULL COMMENT '联系人',
+  `contact_telephone` varchar(128) DEFAULT NULL COMMENT '联系电话',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_tenant_code` (`tenant_id`,`code`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 到货通知单' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_arrival_notice_line
+DROP TABLE IF EXISTS `mes_wm_arrival_notice_line`;
+CREATE TABLE `mes_wm_arrival_notice_line` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `notice_id` bigint NOT NULL COMMENT '到货通知单编号（关联 mes_wm_arrival_notice.id）',
+  `item_id` bigint NOT NULL COMMENT '物料编号（关联 mes_md_item.id）',
+  `arrival_quantity` decimal(14,2) DEFAULT NULL COMMENT '到货数量',
+  `qualified_quantity` decimal(14,2) DEFAULT NULL COMMENT '合格数量',
+  `iqc_check_flag` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否需要来料检验',
+  `iqc_id` bigint DEFAULT NULL COMMENT '来料检验单编号（关联 mes_qc_iqc.id）',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_notice_id` (`notice_id`) USING BTREE,
+  KEY `idx_item_id` (`item_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 到货通知单行' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_barcode
+DROP TABLE IF EXISTS `mes_wm_barcode`;
+CREATE TABLE `mes_wm_barcode` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `config_id` bigint DEFAULT NULL COMMENT '条码配置编号',
+  `format` tinyint NOT NULL COMMENT '条码格式',
+  `biz_type` smallint NOT NULL,
+  `content` varchar(255) NOT NULL COMMENT '条码内容',
+  `biz_id` bigint NOT NULL COMMENT '业务编号',
+  `biz_code` varchar(64) DEFAULT NULL COMMENT '业务编码',
+  `biz_name` varchar(255) DEFAULT NULL COMMENT '业务名称',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_config_id` (`config_id`) USING BTREE,
+  KEY `idx_biz_type_id` (`biz_type`,`biz_id`) USING BTREE,
+  KEY `idx_content` (`content`(100)) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 条码清单表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_barcode_config
+DROP TABLE IF EXISTS `mes_wm_barcode_config`;
+CREATE TABLE `mes_wm_barcode_config` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `format` tinyint NOT NULL COMMENT '条码格式',
+  `biz_type` smallint NOT NULL,
+  `content_format` varchar(255) NOT NULL COMMENT '内容格式模板（支持{BUSINESSCODE}占位符）',
+  `content_example` varchar(255) DEFAULT NULL COMMENT '内容样例',
+  `auto_generate_flag` bit(1) NOT NULL DEFAULT b'1' COMMENT '是否自动生成',
+  `default_template` varchar(255) DEFAULT NULL COMMENT '默认打印模板',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_biz_type` (`biz_type`,`deleted`,`tenant_id`) USING BTREE,
+  KEY `idx_tenant` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 条码配置表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_batch
+DROP TABLE IF EXISTS `mes_wm_batch`;
+CREATE TABLE `mes_wm_batch` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '批次ID',
+  `code` varchar(64) NOT NULL COMMENT '批次编码',
+  `item_id` bigint NOT NULL COMMENT '物料ID',
+  `produce_date` datetime DEFAULT NULL COMMENT '生产日期',
+  `expire_date` datetime DEFAULT NULL COMMENT '有效期',
+  `receipt_date` datetime DEFAULT NULL COMMENT '入库日期',
+  `vendor_id` bigint DEFAULT NULL COMMENT '供应商ID',
+  `client_id` bigint DEFAULT NULL COMMENT '客户ID',
+  `sales_order_code` varchar(64) DEFAULT NULL COMMENT '销售订单编号',
+  `purchase_order_code` varchar(64) DEFAULT NULL COMMENT '采购订单编号',
+  `work_order_id` bigint DEFAULT NULL COMMENT '生产工单ID',
+  `task_id` bigint DEFAULT NULL COMMENT '生产任务ID',
+  `workstation_id` bigint DEFAULT NULL COMMENT '工作站ID',
+  `tool_id` bigint DEFAULT NULL COMMENT '工具ID',
+  `mold_id` bigint DEFAULT NULL COMMENT '模具ID',
+  `lot_number` varchar(128) DEFAULT NULL COMMENT '生产批号',
+  `quality_status` int DEFAULT NULL COMMENT '质检状态',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '1' COMMENT '租户ID',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_code` (`code`,`tenant_id`) USING BTREE,
+  KEY `idx_item_id` (`item_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='批次管理表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_item_consume
+DROP TABLE IF EXISTS `mes_wm_item_consume`;
+CREATE TABLE `mes_wm_item_consume` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `work_order_id` bigint NOT NULL COMMENT '生产工单编号',
+  `task_id` bigint NOT NULL COMMENT '生产任务编号',
+  `workstation_id` bigint NOT NULL COMMENT '工作站编号',
+  `process_id` bigint NOT NULL COMMENT '工序编号',
+  `feedback_id` bigint NOT NULL COMMENT '报工记录编号',
+  `consume_date` datetime NOT NULL COMMENT '消耗日期',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_feedback_id` (`feedback_id`) USING BTREE,
+  KEY `idx_work_order_id` (`work_order_id`) USING BTREE,
+  KEY `idx_task_id` (`task_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 物料消耗记录' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_item_consume_detail
+DROP TABLE IF EXISTS `mes_wm_item_consume_detail`;
+CREATE TABLE `mes_wm_item_consume_detail` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `consume_id` bigint NOT NULL COMMENT '消耗记录编号',
+  `line_id` bigint NOT NULL COMMENT '消耗记录行编号',
+  `material_stock_id` bigint DEFAULT NULL COMMENT '库存台账编号',
+  `item_id` bigint NOT NULL COMMENT '物料编号',
+  `quantity` decimal(14,2) NOT NULL COMMENT '消耗数量',
+  `batch_id` bigint DEFAULT NULL COMMENT '批次编号',
+  `batch_code` varchar(128) DEFAULT '' COMMENT '批次号',
+  `warehouse_id` bigint NOT NULL COMMENT '仓库编号',
+  `location_id` bigint NOT NULL COMMENT '库区编号',
+  `area_id` bigint NOT NULL COMMENT '库位编号',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_consume_id` (`consume_id`) USING BTREE,
+  KEY `idx_line_id` (`line_id`) USING BTREE,
+  KEY `idx_item_id` (`item_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 物料消耗记录明细' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_item_consume_line
+DROP TABLE IF EXISTS `mes_wm_item_consume_line`;
+CREATE TABLE `mes_wm_item_consume_line` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `consume_id` bigint NOT NULL COMMENT '消耗记录编号',
+  `item_id` bigint NOT NULL COMMENT '物料编号',
+  `quantity` decimal(14,2) NOT NULL COMMENT '消耗数量',
+  `batch_id` bigint DEFAULT NULL COMMENT '批次编号',
+  `batch_code` varchar(128) DEFAULT '' COMMENT '批次号',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_consume_id` (`consume_id`) USING BTREE,
+  KEY `idx_item_id` (`item_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 物料消耗记录行' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_item_receipt
+DROP TABLE IF EXISTS `mes_wm_item_receipt`;
+CREATE TABLE `mes_wm_item_receipt` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(64) NOT NULL COMMENT '入库单编码',
+  `name` varchar(255) DEFAULT NULL COMMENT '入库单名称',
+  `iqc_id` bigint DEFAULT NULL COMMENT '来料检验单编号（关联 mes_qc_iqc.id）',
+  `notice_id` bigint DEFAULT NULL COMMENT '到货通知单编号（关联 mes_wm_arrival_notice.id）',
+  `purchase_order_code` varchar(64) DEFAULT NULL COMMENT '采购订单号',
+  `vendor_id` bigint DEFAULT NULL COMMENT '供应商编号（关联 mes_md_vendor.id）',
+  `receipt_date` datetime DEFAULT NULL COMMENT '入库日期',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_tenant_code` (`tenant_id`,`code`) USING BTREE,
+  KEY `idx_notice_id` (`notice_id`) USING BTREE,
+  KEY `idx_vendor_id` (`vendor_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 采购入库单' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_item_receipt_detail
+DROP TABLE IF EXISTS `mes_wm_item_receipt_detail`;
+CREATE TABLE `mes_wm_item_receipt_detail` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `line_id` bigint NOT NULL COMMENT '入库单行编号（关联 mes_wm_item_receipt_line.id）',
+  `receipt_id` bigint NOT NULL COMMENT '入库单编号（关联 mes_wm_item_receipt.id）',
+  `item_id` bigint NOT NULL COMMENT '物料编号（关联 mes_md_item.id）',
+  `quantity` decimal(14,2) DEFAULT NULL COMMENT '上架数量',
+  `batch_id` bigint DEFAULT NULL COMMENT '批次编号',
+  `warehouse_id` bigint DEFAULT NULL COMMENT '仓库编号（关联 mes_wm_warehouse.id）',
+  `location_id` bigint DEFAULT NULL COMMENT '库区编号（关联 mes_wm_warehouse_location.id）',
+  `area_id` bigint DEFAULT NULL COMMENT '库位编号（关联 mes_wm_warehouse_area.id）',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_line_id` (`line_id`) USING BTREE,
+  KEY `idx_receipt_id` (`receipt_id`) USING BTREE,
+  KEY `idx_item_id` (`item_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 采购入库明细' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_item_receipt_line
+DROP TABLE IF EXISTS `mes_wm_item_receipt_line`;
+CREATE TABLE `mes_wm_item_receipt_line` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `receipt_id` bigint NOT NULL COMMENT '入库单编号（关联 mes_wm_item_receipt.id）',
+  `arrival_notice_line_id` bigint DEFAULT NULL COMMENT '到货通知单行编号',
+  `item_id` bigint NOT NULL COMMENT '物料编号（关联 mes_md_item.id）',
+  `received_quantity` decimal(14,2) DEFAULT NULL COMMENT '入库数量',
+  `batch_id` bigint DEFAULT NULL COMMENT '批次编号',
+  `batch_code` varchar(64) DEFAULT NULL COMMENT '批次编码',
+  `production_date` datetime DEFAULT NULL COMMENT '生产日期',
+  `expire_date` datetime DEFAULT NULL COMMENT '有效期',
+  `lot_number` varchar(128) DEFAULT NULL COMMENT '生产批号',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_receipt_id` (`receipt_id`) USING BTREE,
+  KEY `idx_item_id` (`item_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 采购入库单行' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_material_stock
+DROP TABLE IF EXISTS `mes_wm_material_stock`;
+CREATE TABLE `mes_wm_material_stock` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `item_type_id` bigint DEFAULT NULL COMMENT '物料分类编号（mes_md_item_type.id）',
+  `item_id` bigint NOT NULL COMMENT '物料编号（mes_md_item.id）',
+  `batch_id` bigint DEFAULT NULL COMMENT '批次编号（mes_wm_batch.id）',
+  `batch_code` varchar(64) DEFAULT NULL COMMENT '批次号',
+  `warehouse_id` bigint NOT NULL COMMENT '仓库编号（mes_wm_warehouse.id）',
+  `location_id` bigint DEFAULT NULL COMMENT '库区编号（mes_wm_warehouse_location.id）',
+  `area_id` bigint DEFAULT NULL COMMENT '库位编号（mes_wm_warehouse_area.id）',
+  `vendor_id` bigint DEFAULT NULL COMMENT '供应商编号（mes_md_vendor.id）',
+  `quantity` decimal(14,4) NOT NULL DEFAULT '0.0000' COMMENT '在库数量',
+  `receipt_time` datetime DEFAULT NULL COMMENT '入库时间',
+  `frozen` bit(1) DEFAULT b'0' COMMENT '是否冻结',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_stock_composite` (`tenant_id`,`item_id`,`batch_id`,`warehouse_id`,`location_id`,`area_id`) USING BTREE,
+  KEY `idx_item_id` (`item_id`) USING BTREE,
+  KEY `idx_warehouse_id` (`warehouse_id`) USING BTREE,
+  KEY `idx_batch_id` (`batch_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 库存台账（仓库现有量）' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_misc_issue
+DROP TABLE IF EXISTS `mes_wm_misc_issue`;
+CREATE TABLE `mes_wm_misc_issue` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(64) NOT NULL COMMENT '出库单编号',
+  `name` varchar(255) NOT NULL COMMENT '出库单名称',
+  `type` int NOT NULL COMMENT '杂项类型',
+  `source_doc_type` varchar(64) DEFAULT NULL COMMENT '来源单据类型',
+  `source_doc_id` bigint DEFAULT NULL COMMENT '来源单据ID',
+  `source_doc_code` varchar(64) DEFAULT NULL COMMENT '来源单据编号',
+  `issue_date` datetime DEFAULT NULL COMMENT '出库日期',
+  `status` int NOT NULL COMMENT '状态',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT NULL COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT NULL COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_code` (`code`,`deleted`,`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 杂项出库单' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_misc_issue_detail
+DROP TABLE IF EXISTS `mes_wm_misc_issue_detail`;
+CREATE TABLE `mes_wm_misc_issue_detail` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `issue_id` bigint NOT NULL COMMENT '出库单编号',
+  `line_id` bigint NOT NULL COMMENT '出库单行编号',
+  `material_stock_id` bigint DEFAULT NULL COMMENT '库存记录ID',
+  `item_id` bigint NOT NULL COMMENT '物料编号',
+  `quantity` decimal(14,2) NOT NULL COMMENT '出库数量',
+  `batch_id` bigint DEFAULT NULL COMMENT '批次编号',
+  `batch_code` varchar(128) DEFAULT NULL COMMENT '批次号',
+  `warehouse_id` bigint DEFAULT NULL COMMENT '仓库编号',
+  `location_id` bigint DEFAULT NULL COMMENT '库区编号',
+  `area_id` bigint DEFAULT NULL COMMENT '库位编号',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_issue_id` (`issue_id`) USING BTREE,
+  KEY `idx_line_id` (`line_id`) USING BTREE,
+  KEY `idx_material_stock_id` (`material_stock_id`) USING BTREE,
+  KEY `idx_item_id` (`item_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 杂项出库明细' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_misc_issue_line
+DROP TABLE IF EXISTS `mes_wm_misc_issue_line`;
+CREATE TABLE `mes_wm_misc_issue_line` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `issue_id` bigint NOT NULL COMMENT '出库单编号',
+  `source_doc_line_id` bigint DEFAULT NULL COMMENT '来源单据行ID',
+  `material_stock_id` bigint DEFAULT NULL COMMENT '库存记录ID',
+  `item_id` bigint NOT NULL COMMENT '物料编号',
+  `quantity` decimal(15,2) NOT NULL COMMENT '出库数量',
+  `batch_id` bigint DEFAULT NULL COMMENT '批次编号',
+  `batch_code` varchar(128) DEFAULT NULL COMMENT '批次号',
+  `warehouse_id` bigint DEFAULT NULL COMMENT '仓库编号',
+  `location_id` bigint DEFAULT NULL COMMENT '库区编号',
+  `area_id` bigint DEFAULT NULL COMMENT '库位编号',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT NULL COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT NULL COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_issue_id` (`issue_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 杂项出库单行' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_misc_receipt
+DROP TABLE IF EXISTS `mes_wm_misc_receipt`;
+CREATE TABLE `mes_wm_misc_receipt` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(50) NOT NULL COMMENT '入库单编码',
+  `name` varchar(100) NOT NULL COMMENT '入库单名称',
+  `type` int NOT NULL COMMENT '杂项类型',
+  `source_doc_type` varchar(20) DEFAULT NULL COMMENT '来源单据类型',
+  `source_doc_id` bigint DEFAULT NULL COMMENT '来源单据 ID',
+  `source_doc_code` varchar(50) DEFAULT NULL COMMENT '来源单据编号',
+  `receipt_date` datetime NOT NULL COMMENT '入库日期',
+  `status` int NOT NULL DEFAULT '0' COMMENT '状态',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_code` (`code`,`deleted`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_status` (`status`) USING BTREE,
+  KEY `idx_receipt_date` (`receipt_date`) USING BTREE,
+  KEY `idx_source_doc` (`source_doc_id`,`source_doc_type`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 杂项入库单' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_misc_receipt_detail
+DROP TABLE IF EXISTS `mes_wm_misc_receipt_detail`;
+CREATE TABLE `mes_wm_misc_receipt_detail` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `receipt_id` bigint NOT NULL COMMENT '入库单编号',
+  `line_id` bigint NOT NULL COMMENT '入库单行编号',
+  `item_id` bigint NOT NULL COMMENT '物料编号',
+  `quantity` decimal(14,2) NOT NULL COMMENT '入库数量',
+  `batch_code` varchar(128) DEFAULT NULL COMMENT '批次号',
+  `warehouse_id` bigint DEFAULT NULL COMMENT '仓库编号',
+  `location_id` bigint DEFAULT NULL COMMENT '库区编号',
+  `area_id` bigint DEFAULT NULL COMMENT '库位编号',
+  `production_date` datetime DEFAULT NULL COMMENT '生产日期',
+  `expire_date` datetime DEFAULT NULL COMMENT '有效期',
+  `production_batch_number` varchar(128) DEFAULT NULL COMMENT '生产批号',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_receipt_id` (`receipt_id`) USING BTREE,
+  KEY `idx_line_id` (`line_id`) USING BTREE,
+  KEY `idx_item_id` (`item_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 杂项入库明细' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_misc_receipt_line
+DROP TABLE IF EXISTS `mes_wm_misc_receipt_line`;
+CREATE TABLE `mes_wm_misc_receipt_line` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `receipt_id` bigint NOT NULL COMMENT '入库单编号',
+  `item_id` bigint NOT NULL COMMENT '物料编号',
+  `quantity` decimal(20,6) NOT NULL COMMENT '入库数量',
+  `batch_code` varchar(50) DEFAULT NULL COMMENT '批次号',
+  `warehouse_id` bigint NOT NULL COMMENT '仓库编号',
+  `location_id` bigint DEFAULT NULL COMMENT '库区编号',
+  `area_id` bigint DEFAULT NULL COMMENT '库位编号',
+  `production_date` datetime DEFAULT NULL COMMENT '生产日期（暂不使用）',
+  `expire_date` datetime DEFAULT NULL COMMENT '有效期（暂不使用）',
+  `lot_number` varchar(50) DEFAULT NULL COMMENT '生产批号（暂不使用）',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_receipt_id` (`receipt_id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_item_id` (`item_id`) USING BTREE,
+  KEY `idx_warehouse` (`warehouse_id`,`location_id`,`area_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 杂项入库单行' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_outsource_issue
+DROP TABLE IF EXISTS `mes_wm_outsource_issue`;
+CREATE TABLE `mes_wm_outsource_issue` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '发料单ID',
+  `code` varchar(64) NOT NULL COMMENT '发料单编号',
+  `name` varchar(255) NOT NULL COMMENT '发料单名称',
+  `vendor_id` bigint NOT NULL COMMENT '供应商ID',
+  `work_order_id` bigint DEFAULT NULL COMMENT '生产工单ID',
+  `issue_date` datetime DEFAULT NULL COMMENT '发料日期',
+  `status` int NOT NULL DEFAULT '0' COMMENT '单据状态',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_code` (`code`,`tenant_id`) USING BTREE,
+  KEY `idx_vendor_id` (`vendor_id`) USING BTREE,
+  KEY `idx_workorder_id` (`work_order_id`) USING BTREE,
+  KEY `idx_status` (`status`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 外协发料单主表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_outsource_issue_detail
+DROP TABLE IF EXISTS `mes_wm_outsource_issue_detail`;
+CREATE TABLE `mes_wm_outsource_issue_detail` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '明细ID',
+  `line_id` bigint NOT NULL COMMENT '行ID',
+  `issue_id` bigint NOT NULL COMMENT '发料单ID',
+  `material_stock_id` bigint DEFAULT NULL COMMENT '库存ID',
+  `item_id` bigint NOT NULL COMMENT '物料ID',
+  `quantity` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '数量',
+  `batch_id` bigint DEFAULT NULL COMMENT '批次ID',
+  `warehouse_id` bigint NOT NULL COMMENT '仓库ID',
+  `location_id` bigint DEFAULT NULL COMMENT '库位ID',
+  `area_id` bigint DEFAULT NULL COMMENT '库区ID',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_line_id` (`line_id`) USING BTREE,
+  KEY `idx_issue_id` (`issue_id`) USING BTREE,
+  KEY `idx_material_stock_id` (`material_stock_id`) USING BTREE,
+  KEY `idx_item_id` (`item_id`) USING BTREE,
+  KEY `idx_warehouse_id` (`warehouse_id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 外协发料单明细表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_outsource_issue_line
+DROP TABLE IF EXISTS `mes_wm_outsource_issue_line`;
+CREATE TABLE `mes_wm_outsource_issue_line` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '行ID',
+  `issue_id` bigint NOT NULL COMMENT '发料单ID',
+  `material_stock_id` bigint DEFAULT NULL COMMENT '库存ID',
+  `item_id` bigint NOT NULL COMMENT '物料ID',
+  `quantity` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '发料数量',
+  `batch_id` bigint DEFAULT NULL COMMENT '批次ID',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_issue_id` (`issue_id`) USING BTREE,
+  KEY `idx_item_id` (`item_id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 外协发料单行表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_outsource_receipt
+DROP TABLE IF EXISTS `mes_wm_outsource_receipt`;
+CREATE TABLE `mes_wm_outsource_receipt` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(64) NOT NULL COMMENT '入库单编码',
+  `name` varchar(255) DEFAULT NULL COMMENT '入库单名称',
+  `work_order_id` bigint DEFAULT NULL COMMENT '外协工单编号',
+  `vendor_id` bigint DEFAULT NULL COMMENT '供应商编号',
+  `receipt_date` datetime DEFAULT NULL COMMENT '入库日期',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_tenant_code` (`tenant_id`,`code`) USING BTREE,
+  KEY `idx_vendor_id` (`vendor_id`) USING BTREE,
+  KEY `idx_workorder_id` (`work_order_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 外协入库单' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_outsource_receipt_detail
+DROP TABLE IF EXISTS `mes_wm_outsource_receipt_detail`;
+CREATE TABLE `mes_wm_outsource_receipt_detail` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `line_id` bigint NOT NULL COMMENT '入库单行编号',
+  `receipt_id` bigint NOT NULL COMMENT '入库单编号',
+  `item_id` bigint NOT NULL COMMENT '物料编号',
+  `quantity` decimal(14,2) DEFAULT NULL COMMENT '上架数量',
+  `batch_id` bigint DEFAULT NULL COMMENT '批次编号',
+  `warehouse_id` bigint DEFAULT NULL COMMENT '仓库编号',
+  `location_id` bigint DEFAULT NULL COMMENT '库区编号',
+  `area_id` bigint DEFAULT NULL COMMENT '库位编号',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_line_id` (`line_id`) USING BTREE,
+  KEY `idx_receipt_id` (`receipt_id`) USING BTREE,
+  KEY `idx_item_id` (`item_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 外协入库明细' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_outsource_receipt_line
+DROP TABLE IF EXISTS `mes_wm_outsource_receipt_line`;
+CREATE TABLE `mes_wm_outsource_receipt_line` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `receipt_id` bigint NOT NULL COMMENT '入库单编号',
+  `item_id` bigint NOT NULL COMMENT '物料编号',
+  `quantity` decimal(14,2) DEFAULT NULL COMMENT '入库数量',
+  `batch_id` bigint DEFAULT NULL COMMENT '批次编号',
+  `batch_code` varchar(64) DEFAULT NULL COMMENT '批次编码',
+  `production_date` datetime DEFAULT NULL COMMENT '生产日期',
+  `expire_date` datetime DEFAULT NULL COMMENT '有效期',
+  `lot_number` varchar(128) DEFAULT NULL COMMENT '生产批号',
+  `iqc_id` bigint DEFAULT NULL COMMENT '来料检验单编号',
+  `iqc_check_flag` bit(1) DEFAULT b'0' COMMENT '是否需要来料检验',
+  `quality_status` tinyint DEFAULT NULL COMMENT '质量状态',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_receipt_id` (`receipt_id`) USING BTREE,
+  KEY `idx_item_id` (`item_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 外协入库单行' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_package
+DROP TABLE IF EXISTS `mes_wm_package`;
+CREATE TABLE `mes_wm_package` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '装箱单 ID',
+  `code` varchar(64) NOT NULL COMMENT '装箱单编号',
+  `parent_id` bigint NOT NULL DEFAULT '0' COMMENT '父箱 ID（0 表示顶级箱）',
+  `package_date` datetime DEFAULT NULL COMMENT '装箱日期',
+  `sales_order_code` varchar(64) DEFAULT NULL COMMENT '销售订单编号',
+  `invoice_code` varchar(64) DEFAULT NULL COMMENT '发票编号',
+  `client_id` bigint DEFAULT NULL COMMENT '客户 ID',
+  `length` decimal(12,2) DEFAULT NULL COMMENT '箱长度',
+  `width` decimal(12,2) DEFAULT NULL COMMENT '箱宽度',
+  `height` decimal(12,2) DEFAULT NULL COMMENT '箱高度',
+  `size_unit_id` bigint DEFAULT NULL COMMENT '尺寸单位 ID',
+  `net_weight` decimal(12,2) DEFAULT NULL COMMENT '净重',
+  `gross_weight` decimal(12,2) DEFAULT NULL COMMENT '毛重',
+  `weight_unit_id` bigint DEFAULT NULL COMMENT '重量单位 ID',
+  `inspector_user_id` bigint DEFAULT NULL COMMENT '检查员用户 ID',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户 ID',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_code` (`code`,`deleted`,`tenant_id`) USING BTREE,
+  KEY `idx_parent_id` (`parent_id`) USING BTREE,
+  KEY `idx_client_id` (`client_id`) USING BTREE,
+  KEY `idx_package_date` (`package_date`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES - 装箱单' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_package_line
+DROP TABLE IF EXISTS `mes_wm_package_line`;
+CREATE TABLE `mes_wm_package_line` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '明细行 ID',
+  `package_id` bigint NOT NULL COMMENT '装箱单 ID',
+  `material_stock_id` bigint DEFAULT NULL COMMENT '库存记录 ID',
+  `item_id` bigint NOT NULL COMMENT '产品物料 ID',
+  `quantity` decimal(12,2) NOT NULL COMMENT '装箱数量',
+  `work_order_id` bigint DEFAULT NULL COMMENT '生产工单 ID',
+  `expire_date` date DEFAULT NULL COMMENT '有效期',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户 ID',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_package_id` (`package_id`) USING BTREE,
+  KEY `idx_item_id` (`item_id`) USING BTREE,
+  KEY `idx_work_order_id` (`work_order_id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES - 装箱明细' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_product_issue
+DROP TABLE IF EXISTS `mes_wm_product_issue`;
+CREATE TABLE `mes_wm_product_issue` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(64) NOT NULL COMMENT '领料单编号',
+  `name` varchar(255) NOT NULL COMMENT '领料单名称',
+  `workstation_id` bigint DEFAULT NULL COMMENT '工作站ID',
+  `work_order_id` bigint DEFAULT NULL COMMENT '生产工单ID',
+  `task_id` bigint DEFAULT NULL COMMENT '生产任务 ID',
+  `issue_date` datetime DEFAULT NULL COMMENT '领料日期',
+  `required_time` datetime DEFAULT NULL COMMENT '需求时间',
+  `status` int NOT NULL DEFAULT '0' COMMENT '单据状态',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_code` (`code`) USING BTREE,
+  KEY `idx_workstation_id` (`workstation_id`) USING BTREE,
+  KEY `idx_workorder_id` (`work_order_id`) USING BTREE,
+  KEY `idx_status` (`status`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 领料出库单主表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_product_issue_detail
+DROP TABLE IF EXISTS `mes_wm_product_issue_detail`;
+CREATE TABLE `mes_wm_product_issue_detail` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `issue_id` bigint NOT NULL COMMENT '领料单ID',
+  `line_id` bigint NOT NULL COMMENT '行ID',
+  `material_stock_id` bigint DEFAULT NULL COMMENT '库存记录ID',
+  `item_id` bigint NOT NULL COMMENT '物料ID',
+  `quantity` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '领料数量',
+  `batch_id` bigint DEFAULT NULL COMMENT '批次ID',
+  `batch_code` varchar(64) DEFAULT NULL COMMENT '批次号',
+  `warehouse_id` bigint DEFAULT NULL COMMENT '仓库ID',
+  `location_id` bigint DEFAULT NULL COMMENT '库区ID',
+  `area_id` bigint DEFAULT NULL COMMENT '库位ID',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_issue_id` (`issue_id`) USING BTREE,
+  KEY `idx_line_id` (`line_id`) USING BTREE,
+  KEY `idx_item_id` (`item_id`) USING BTREE,
+  KEY `idx_warehouse_id` (`warehouse_id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 领料出库明细表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_product_issue_line
+DROP TABLE IF EXISTS `mes_wm_product_issue_line`;
+CREATE TABLE `mes_wm_product_issue_line` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `issue_id` bigint NOT NULL COMMENT '领料单ID',
+  `item_id` bigint NOT NULL COMMENT '物料ID',
+  `quantity` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '领料数量',
+  `batch_id` bigint DEFAULT NULL COMMENT '批次ID',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_issue_id` (`issue_id`) USING BTREE,
+  KEY `idx_item_id` (`item_id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 领料出库单行表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_product_produce
+DROP TABLE IF EXISTS `mes_wm_product_produce`;
+CREATE TABLE `mes_wm_product_produce` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `work_order_id` bigint DEFAULT NULL COMMENT '生产工单 ID',
+  `feedback_id` bigint DEFAULT NULL COMMENT '报工记录 ID',
+  `task_id` bigint DEFAULT NULL COMMENT '生产任务 ID',
+  `workstation_id` bigint DEFAULT NULL COMMENT '工作站 ID',
+  `process_id` bigint DEFAULT NULL COMMENT '工序 ID',
+  `produce_date` datetime DEFAULT NULL COMMENT '生产日期',
+  `status` int NOT NULL DEFAULT '0' COMMENT '状态',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_work_order_id` (`work_order_id`) USING BTREE,
+  KEY `idx_workstation_id` (`workstation_id`) USING BTREE,
+  KEY `idx_status` (`status`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 生产入库单主表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_product_produce_detail
+DROP TABLE IF EXISTS `mes_wm_product_produce_detail`;
+CREATE TABLE `mes_wm_product_produce_detail` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `produce_id` bigint NOT NULL COMMENT '入库单 ID',
+  `line_id` bigint NOT NULL COMMENT '行 ID',
+  `item_id` bigint NOT NULL COMMENT '物料 ID',
+  `quantity` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '入库数量',
+  `batch_id` bigint DEFAULT NULL COMMENT '批次 ID',
+  `batch_code` varchar(255) DEFAULT NULL COMMENT '批次号',
+  `warehouse_id` bigint DEFAULT NULL COMMENT '仓库 ID',
+  `location_id` bigint DEFAULT NULL COMMENT '库区 ID',
+  `area_id` bigint DEFAULT NULL COMMENT '库位 ID',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_produce_id` (`produce_id`) USING BTREE,
+  KEY `idx_line_id` (`line_id`) USING BTREE,
+  KEY `idx_item_id` (`item_id`) USING BTREE,
+  KEY `idx_warehouse_id` (`warehouse_id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 生产入库明细表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_product_produce_line
+DROP TABLE IF EXISTS `mes_wm_product_produce_line`;
+CREATE TABLE `mes_wm_product_produce_line` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `produce_id` bigint NOT NULL COMMENT '入库单 ID',
+  `feedback_id` bigint DEFAULT NULL COMMENT '报工记录 ID',
+  `item_id` bigint NOT NULL COMMENT '物料 ID',
+  `quantity` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '入库数量',
+  `batch_id` bigint DEFAULT NULL COMMENT '批次 ID',
+  `batch_code` varchar(255) DEFAULT NULL COMMENT '批次号',
+  `expire_date` datetime DEFAULT NULL COMMENT '过期日期',
+  `lot_number` varchar(128) DEFAULT NULL COMMENT '生产批号',
+  `quality_status` int DEFAULT NULL COMMENT '质量状态',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_produce_id` (`produce_id`) USING BTREE,
+  KEY `idx_item_id` (`item_id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 生产入库单行表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_product_receipt
+DROP TABLE IF EXISTS `mes_wm_product_receipt`;
+CREATE TABLE `mes_wm_product_receipt` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '入库单ID',
+  `code` varchar(64) NOT NULL COMMENT '入库单编码',
+  `name` varchar(255) NOT NULL COMMENT '入库单名称',
+  `work_order_id` bigint DEFAULT NULL COMMENT '生产工单ID',
+  `item_id` bigint DEFAULT NULL COMMENT '产品物料ID',
+  `receipt_date` datetime DEFAULT NULL COMMENT '入库日期',
+  `status` int DEFAULT '0' COMMENT '状态（0草稿 2待上架 3待执行入库 4已完成 5已取消）',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_code` (`code`) USING BTREE,
+  KEY `idx_work_order_id` (`work_order_id`) USING BTREE,
+  KEY `idx_item_id` (`item_id`) USING BTREE,
+  KEY `idx_status` (`status`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='产品入库单' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_product_receipt_detail
+DROP TABLE IF EXISTS `mes_wm_product_receipt_detail`;
+CREATE TABLE `mes_wm_product_receipt_detail` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '明细ID',
+  `line_id` bigint NOT NULL COMMENT '行ID',
+  `receipt_id` bigint NOT NULL COMMENT '入库单ID',
+  `item_id` bigint NOT NULL COMMENT '物料ID',
+  `quantity` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '上架数量',
+  `batch_id` bigint DEFAULT NULL COMMENT '批次ID',
+  `warehouse_id` bigint DEFAULT NULL COMMENT '仓库ID',
+  `location_id` bigint DEFAULT NULL COMMENT '库区ID',
+  `area_id` bigint DEFAULT NULL COMMENT '库位ID',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_line_id` (`line_id`) USING BTREE,
+  KEY `idx_recpt_id` (`receipt_id`) USING BTREE,
+  KEY `idx_item_id` (`item_id`) USING BTREE,
+  KEY `idx_batch_id` (`batch_id`) USING BTREE,
+  KEY `idx_warehouse_id` (`warehouse_id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='产品入库单明细' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_product_receipt_line
+DROP TABLE IF EXISTS `mes_wm_product_receipt_line`;
+CREATE TABLE `mes_wm_product_receipt_line` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '行ID',
+  `receipt_id` bigint NOT NULL COMMENT '入库单ID',
+  `item_id` bigint NOT NULL COMMENT '物料ID',
+  `material_stock_id` bigint DEFAULT NULL COMMENT '库存物资记录编号',
+  `quantity` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '入库数量',
+  `batch_id` bigint DEFAULT NULL COMMENT '批次ID',
+  `batch_code` varchar(255) DEFAULT NULL COMMENT '批次号',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_recpt_id` (`receipt_id`) USING BTREE,
+  KEY `idx_item_id` (`item_id`) USING BTREE,
+  KEY `idx_batch_id` (`batch_id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='产品入库单行' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_product_sales
+DROP TABLE IF EXISTS `mes_wm_product_sales`;
+CREATE TABLE `mes_wm_product_sales` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(50) NOT NULL COMMENT '出库单号',
+  `name` varchar(100) NOT NULL COMMENT '出库单名称',
+  `client_id` bigint NOT NULL COMMENT '客户ID',
+  `sales_order_code` varchar(50) DEFAULT NULL COMMENT '销售订单号',
+  `sales_date` datetime NOT NULL COMMENT '出库日期',
+  `notice_id` bigint DEFAULT NULL COMMENT '发货通知单ID',
+  `contact_name` varchar(50) DEFAULT NULL COMMENT '收货人',
+  `contact_telephone` varchar(20) DEFAULT NULL COMMENT '联系方式',
+  `contact_address` varchar(500) DEFAULT NULL COMMENT '收货地址',
+  `carrier` varchar(100) DEFAULT NULL COMMENT '承运商',
+  `shipping_number` varchar(50) DEFAULT NULL COMMENT '运输单号',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_code` (`code`,`deleted`,`tenant_id`) USING BTREE COMMENT '出库单号唯一索引',
+  KEY `idx_client_id` (`client_id`) USING BTREE,
+  KEY `idx_notice_id` (`notice_id`) USING BTREE,
+  KEY `idx_status` (`status`) USING BTREE,
+  KEY `idx_sales_date` (`sales_date`) USING BTREE,
+  KEY `idx_create_time` (`create_time`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 销售出库单' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_product_sales_detail
+DROP TABLE IF EXISTS `mes_wm_product_sales_detail`;
+CREATE TABLE `mes_wm_product_sales_detail` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `line_id` bigint NOT NULL COMMENT '出库单行ID',
+  `sales_id` bigint NOT NULL COMMENT '出库单ID',
+  `item_id` bigint NOT NULL COMMENT '物料ID',
+  `quantity` decimal(20,6) NOT NULL COMMENT '数量',
+  `material_stock_id` bigint DEFAULT NULL COMMENT '库存记录ID',
+  `batch_id` bigint DEFAULT NULL COMMENT '批次ID',
+  `batch_code` varchar(64) DEFAULT NULL COMMENT '批次号',
+  `warehouse_id` bigint NOT NULL COMMENT '仓库ID',
+  `location_id` bigint DEFAULT NULL COMMENT '库区ID',
+  `area_id` bigint DEFAULT NULL COMMENT '库位ID',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_line_id` (`line_id`) USING BTREE,
+  KEY `idx_sales_id` (`sales_id`) USING BTREE,
+  KEY `idx_item_id` (`item_id`) USING BTREE,
+  KEY `idx_batch_id` (`batch_id`) USING BTREE,
+  KEY `idx_warehouse_id` (`warehouse_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 销售出库明细' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_product_sales_line
+DROP TABLE IF EXISTS `mes_wm_product_sales_line`;
+CREATE TABLE `mes_wm_product_sales_line` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `sales_id` bigint NOT NULL COMMENT '出库单ID',
+  `notice_line_id` bigint DEFAULT NULL COMMENT '发货通知单行ID',
+  `item_id` bigint NOT NULL COMMENT '物料ID',
+  `quantity` decimal(20,6) NOT NULL COMMENT '出库数量',
+  `batch_id` bigint DEFAULT NULL COMMENT '批次ID',
+  `batch_code` varchar(64) DEFAULT NULL COMMENT '批次号',
+  `material_stock_id` bigint DEFAULT NULL COMMENT '库存记录ID',
+  `oqc_check_flag` tinyint(1) DEFAULT NULL COMMENT '是否出厂检验',
+  `oqc_id` bigint DEFAULT NULL COMMENT '出厂检验单ID',
+  `quality_status` int DEFAULT NULL COMMENT '质检状态',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_sales_id` (`sales_id`) USING BTREE,
+  KEY `idx_item_id` (`item_id`) USING BTREE,
+  KEY `idx_batch_id` (`batch_id`) USING BTREE,
+  KEY `idx_material_stock_id` (`material_stock_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 销售出库单行' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_return_issue
+DROP TABLE IF EXISTS `mes_wm_return_issue`;
+CREATE TABLE `mes_wm_return_issue` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(64) NOT NULL COMMENT '退料单编号',
+  `name` varchar(255) NOT NULL COMMENT '退料单名称',
+  `work_order_id` bigint DEFAULT NULL COMMENT '生产工单 ID',
+  `workstation_id` bigint DEFAULT NULL COMMENT '工作站 ID',
+  `type` int DEFAULT NULL COMMENT '退料类型',
+  `return_date` datetime DEFAULT NULL COMMENT '退料日期',
+  `status` int NOT NULL DEFAULT '0' COMMENT '状态',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_code` (`code`) USING BTREE,
+  KEY `idx_work_order_id` (`work_order_id`) USING BTREE,
+  KEY `idx_workstation_id` (`workstation_id`) USING BTREE,
+  KEY `idx_status` (`status`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 生产退料单主表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_return_issue_detail
+DROP TABLE IF EXISTS `mes_wm_return_issue_detail`;
+CREATE TABLE `mes_wm_return_issue_detail` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `issue_id` bigint NOT NULL COMMENT '退料单 ID',
+  `line_id` bigint NOT NULL COMMENT '行 ID',
+  `material_stock_id` bigint DEFAULT NULL COMMENT '库存记录 ID',
+  `item_id` bigint NOT NULL COMMENT '物料 ID',
+  `quantity` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '退料数量',
+  `batch_id` bigint DEFAULT NULL COMMENT '批次 ID',
+  `batch_code` varchar(255) DEFAULT NULL COMMENT '批次号',
+  `warehouse_id` bigint DEFAULT NULL COMMENT '仓库 ID',
+  `location_id` bigint DEFAULT NULL COMMENT '库区 ID',
+  `area_id` bigint DEFAULT NULL COMMENT '库位 ID',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_issue_id` (`issue_id`) USING BTREE,
+  KEY `idx_line_id` (`line_id`) USING BTREE,
+  KEY `idx_item_id` (`item_id`) USING BTREE,
+  KEY `idx_warehouse_id` (`warehouse_id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 生产退料明细表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_return_issue_line
+DROP TABLE IF EXISTS `mes_wm_return_issue_line`;
+CREATE TABLE `mes_wm_return_issue_line` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `issue_id` bigint NOT NULL COMMENT '退料单 ID',
+  `material_stock_id` bigint DEFAULT NULL COMMENT '库存记录 ID',
+  `item_id` bigint NOT NULL COMMENT '物料 ID',
+  `quantity` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '退料数量',
+  `batch_id` bigint DEFAULT NULL COMMENT '批次 ID',
+  `batch_code` varchar(255) DEFAULT NULL COMMENT '批次编码',
+  `rqc_id` bigint DEFAULT NULL COMMENT '退货检验单 ID',
+  `rqc_check_flag` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否需要质检',
+  `quality_status` int DEFAULT NULL COMMENT '质量状态',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_issue_id` (`issue_id`) USING BTREE,
+  KEY `idx_item_id` (`item_id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 生产退料单行表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_return_sales
+DROP TABLE IF EXISTS `mes_wm_return_sales`;
+CREATE TABLE `mes_wm_return_sales` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '退货单ID',
+  `code` varchar(64) NOT NULL COMMENT '退货单编码',
+  `name` varchar(255) NOT NULL COMMENT '退货单名称',
+  `sales_order_code` varchar(64) DEFAULT NULL COMMENT '销售订单编号',
+  `client_id` bigint DEFAULT NULL COMMENT '客户ID',
+  `return_date` datetime DEFAULT NULL COMMENT '退货日期',
+  `return_reason` varchar(500) DEFAULT NULL COMMENT '退货原因',
+  `status` int DEFAULT '0' COMMENT '状态（0草稿 1待执行 2待上架 3已完成 4已取消）',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_tenant_code` (`tenant_id`,`code`) USING BTREE,
+  KEY `idx_client_id` (`client_id`) USING BTREE,
+  KEY `idx_so_code` (`sales_order_code`) USING BTREE,
+  KEY `idx_return_date` (`return_date`) USING BTREE,
+  KEY `idx_status` (`status`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='销售退货单' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_return_sales_detail
+DROP TABLE IF EXISTS `mes_wm_return_sales_detail`;
+CREATE TABLE `mes_wm_return_sales_detail` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '明细ID',
+  `return_id` bigint NOT NULL COMMENT '退货单ID',
+  `line_id` bigint NOT NULL COMMENT '行ID',
+  `item_id` bigint NOT NULL COMMENT '物料ID',
+  `quantity` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '上架数量',
+  `batch_id` bigint DEFAULT NULL COMMENT '批次ID',
+  `batch_code` varchar(255) DEFAULT NULL COMMENT '批次号',
+  `warehouse_id` bigint DEFAULT NULL COMMENT '仓库ID',
+  `location_id` bigint DEFAULT NULL COMMENT '库区ID',
+  `area_id` bigint DEFAULT NULL COMMENT '库位ID',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_line_id` (`line_id`) USING BTREE,
+  KEY `idx_return_id` (`return_id`) USING BTREE,
+  KEY `idx_item_id` (`item_id`) USING BTREE,
+  KEY `idx_batch_id` (`batch_id`) USING BTREE,
+  KEY `idx_warehouse_id` (`warehouse_id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='销售退货单明细' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_return_sales_line
+DROP TABLE IF EXISTS `mes_wm_return_sales_line`;
+CREATE TABLE `mes_wm_return_sales_line` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '行ID',
+  `return_id` bigint NOT NULL COMMENT '退货单ID',
+  `item_id` bigint NOT NULL COMMENT '物料ID',
+  `quantity` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '退货数量',
+  `batch_id` bigint DEFAULT NULL COMMENT '批次ID',
+  `batch_code` varchar(255) DEFAULT NULL COMMENT '批次号',
+  `rqc_id` bigint DEFAULT NULL COMMENT '退货检验单 ID',
+  `rqc_check_flag` bit(1) DEFAULT b'0' COMMENT '是否需要质检',
+  `quality_status` int DEFAULT NULL COMMENT '质检状态',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_return_id` (`return_id`) USING BTREE,
+  KEY `idx_item_id` (`item_id`) USING BTREE,
+  KEY `idx_batch_id` (`batch_id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='销售退货单行' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_return_vendor
+DROP TABLE IF EXISTS `mes_wm_return_vendor`;
+CREATE TABLE `mes_wm_return_vendor` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(64) DEFAULT '' COMMENT '退货单编号',
+  `name` varchar(255) DEFAULT '' COMMENT '退货单名称',
+  `purchase_order_code` varchar(64) DEFAULT '' COMMENT '采购订单号',
+  `vendor_id` bigint DEFAULT NULL COMMENT '供应商 ID',
+  `return_date` datetime DEFAULT NULL COMMENT '退货日期',
+  `return_reason` varchar(255) DEFAULT '' COMMENT '退货原因',
+  `transport_code` varchar(128) DEFAULT '' COMMENT '物流单号',
+  `transport_telephone` varchar(128) DEFAULT '' COMMENT '联系电话',
+  `status` int NOT NULL DEFAULT '0' COMMENT '状态',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_vendor_id` (`vendor_id`) USING BTREE,
+  KEY `idx_status` (`status`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 供应商退货单主表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_return_vendor_detail
+DROP TABLE IF EXISTS `mes_wm_return_vendor_detail`;
+CREATE TABLE `mes_wm_return_vendor_detail` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `return_id` bigint NOT NULL COMMENT '退货单 ID',
+  `line_id` bigint NOT NULL COMMENT '行 ID',
+  `material_stock_id` bigint DEFAULT NULL COMMENT '库存记录 ID',
+  `item_id` bigint NOT NULL COMMENT '物料 ID',
+  `quantity` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '拣货数量',
+  `batch_id` bigint DEFAULT NULL COMMENT '批次 ID',
+  `batch_code` varchar(255) DEFAULT '' COMMENT '批次号',
+  `warehouse_id` bigint DEFAULT NULL COMMENT '仓库 ID',
+  `location_id` bigint DEFAULT NULL COMMENT '库区 ID',
+  `area_id` bigint DEFAULT NULL COMMENT '库位 ID',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_return_id` (`return_id`) USING BTREE,
+  KEY `idx_line_id` (`line_id`) USING BTREE,
+  KEY `idx_item_id` (`item_id`) USING BTREE,
+  KEY `idx_warehouse_id` (`warehouse_id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 供应商退货明细表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_return_vendor_line
+DROP TABLE IF EXISTS `mes_wm_return_vendor_line`;
+CREATE TABLE `mes_wm_return_vendor_line` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `return_id` bigint NOT NULL COMMENT '退货单 ID',
+  `item_id` bigint NOT NULL COMMENT '物料 ID',
+  `quantity` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '退货数量',
+  `batch_id` bigint DEFAULT NULL COMMENT '批次 ID',
+  `batch_code` varchar(64) DEFAULT '' COMMENT '批次号',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_return_id` (`return_id`) USING BTREE,
+  KEY `idx_item_id` (`item_id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 供应商退货单行表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_sales_notice
+DROP TABLE IF EXISTS `mes_wm_sales_notice`;
+CREATE TABLE `mes_wm_sales_notice` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT 'ID',
+  `code` varchar(64) NOT NULL COMMENT '通知单编号',
+  `name` varchar(255) NOT NULL COMMENT '通知单名称',
+  `sales_order_code` varchar(64) DEFAULT NULL COMMENT '销售订单编号',
+  `client_id` bigint DEFAULT NULL COMMENT '客户 ID',
+  `sales_date` date DEFAULT NULL COMMENT '发货日期',
+  `recipient_name` varchar(64) DEFAULT NULL COMMENT '收货人',
+  `recipient_telephone` varchar(20) DEFAULT NULL COMMENT '联系方式',
+  `recipient_address` varchar(500) DEFAULT NULL COMMENT '收货地址',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '单据状态',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户 ID',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_code` (`code`,`tenant_id`) USING BTREE,
+  KEY `idx_client_id` (`client_id`) USING BTREE,
+  KEY `idx_status` (`status`) USING BTREE,
+  KEY `idx_sales_date` (`sales_date`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='发货通知单' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_sales_notice_line
+DROP TABLE IF EXISTS `mes_wm_sales_notice_line`;
+CREATE TABLE `mes_wm_sales_notice_line` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT 'ID',
+  `notice_id` bigint NOT NULL COMMENT '通知单 ID',
+  `item_id` bigint NOT NULL COMMENT '物料 ID',
+  `batch_id` bigint DEFAULT NULL COMMENT '批次 ID',
+  `batch_code` varchar(64) DEFAULT NULL COMMENT '批次号',
+  `quantity` decimal(12,2) NOT NULL COMMENT '发货数量',
+  `oqc_check_flag` bit(1) NOT NULL DEFAULT b'1' COMMENT '是否检验',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户 ID',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_notice_id` (`notice_id`) USING BTREE,
+  KEY `idx_item_id` (`item_id`) USING BTREE,
+  KEY `idx_batch_id` (`batch_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='发货通知单行' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_sn
+DROP TABLE IF EXISTS `mes_wm_sn`;
+CREATE TABLE `mes_wm_sn` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `uuid` varchar(64) DEFAULT NULL COMMENT '批次 UUID（用于标记同一批次生成的 SN 码）',
+  `code` varchar(64) NOT NULL COMMENT 'SN 码（唯一）',
+  `item_id` bigint NOT NULL COMMENT '物料编号',
+  `batch_code` varchar(100) DEFAULT NULL COMMENT '批次号',
+  `work_order_id` bigint DEFAULT NULL COMMENT '生产工单编号',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_code` (`code`,`deleted`,`tenant_id`) USING BTREE,
+  KEY `idx_item_batch_create` (`item_id`,`batch_code`,`create_time`) USING BTREE COMMENT '物料批次创建时间组合索引',
+  KEY `idx_work_order` (`work_order_id`) USING BTREE COMMENT '工单索引',
+  KEY `idx_tenant` (`tenant_id`) USING BTREE COMMENT '租户索引',
+  KEY `idx_uuid` (`uuid`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES SN 码' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_stock_taking_plan
+DROP TABLE IF EXISTS `mes_wm_stock_taking_plan`;
+CREATE TABLE `mes_wm_stock_taking_plan` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(64) NOT NULL COMMENT '方案编码',
+  `name` varchar(128) NOT NULL COMMENT '方案名称',
+  `type` tinyint NOT NULL COMMENT '盘点类型',
+  `start_time` datetime DEFAULT NULL COMMENT '计划开始时间',
+  `end_time` datetime DEFAULT NULL COMMENT '计划结束时间',
+  `blind_flag` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否盲盘',
+  `frozen` bit(1) DEFAULT b'0' COMMENT '是否冻结库存',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_status` (`status`) USING BTREE,
+  KEY `idx_create_time` (`create_time`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 库存盘点方案表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_stock_taking_plan_param
+DROP TABLE IF EXISTS `mes_wm_stock_taking_plan_param`;
+CREATE TABLE `mes_wm_stock_taking_plan_param` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `plan_id` bigint NOT NULL COMMENT '盘点方案编号',
+  `type` smallint NOT NULL COMMENT '参数值类型',
+  `value_id` bigint NOT NULL COMMENT '参数值编号',
+  `value_code` varchar(64) NOT NULL COMMENT '参数值编码',
+  `value_name` varchar(128) NOT NULL COMMENT '参数值名称',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_plan_id` (`plan_id`) USING BTREE,
+  KEY `idx_type` (`type`) USING BTREE,
+  KEY `idx_create_time` (`create_time`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 库存盘点方案参数表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_stock_taking_task
+DROP TABLE IF EXISTS `mes_wm_stock_taking_task`;
+CREATE TABLE `mes_wm_stock_taking_task` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(64) NOT NULL COMMENT '任务编码',
+  `name` varchar(128) NOT NULL COMMENT '任务名称',
+  `taking_date` datetime NOT NULL COMMENT '盘点日期',
+  `type` tinyint NOT NULL COMMENT '盘点类型',
+  `user_id` bigint DEFAULT NULL COMMENT '盘点人编号',
+  `plan_id` bigint NOT NULL COMMENT '盘点方案ID',
+  `blind_flag` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否盲盘',
+  `frozen` bit(1) DEFAULT b'0' COMMENT '是否冻结库存',
+  `start_time` datetime DEFAULT NULL COMMENT '开始时间',
+  `end_time` datetime DEFAULT NULL COMMENT '结束时间',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_plan_id` (`plan_id`) USING BTREE,
+  KEY `idx_status` (`status`) USING BTREE,
+  KEY `idx_create_time` (`create_time`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 库存盘点任务表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_stock_taking_task_line
+DROP TABLE IF EXISTS `mes_wm_stock_taking_task_line`;
+CREATE TABLE `mes_wm_stock_taking_task_line` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `task_id` bigint NOT NULL COMMENT '盘点任务编号',
+  `material_stock_id` bigint DEFAULT NULL COMMENT '库存编号',
+  `item_id` bigint NOT NULL COMMENT '物料编号',
+  `batch_id` bigint DEFAULT NULL COMMENT '批次编号',
+  `batch_code` varchar(50) DEFAULT NULL COMMENT '批次编码',
+  `quantity` decimal(24,6) NOT NULL DEFAULT '0.000000' COMMENT '账面数量',
+  `taking_quantity` decimal(24,6) DEFAULT NULL COMMENT '盘点数量',
+  `warehouse_id` bigint NOT NULL COMMENT '仓库编号',
+  `location_id` bigint DEFAULT NULL COMMENT '库区编号',
+  `area_id` bigint DEFAULT NULL COMMENT '库位编号',
+  `status` tinyint NOT NULL COMMENT '盘点状态',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_task_id` (`task_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 盘点任务行' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_stock_taking_task_result
+DROP TABLE IF EXISTS `mes_wm_stock_taking_task_result`;
+CREATE TABLE `mes_wm_stock_taking_task_result` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `task_id` bigint NOT NULL COMMENT '盘点任务编号',
+  `line_id` bigint DEFAULT NULL COMMENT '盘点任务行编号',
+  `material_stock_id` bigint DEFAULT NULL COMMENT '库存编号',
+  `item_id` bigint NOT NULL COMMENT '物料编号',
+  `batch_id` bigint DEFAULT NULL COMMENT '批次编号',
+  `batch_code` varchar(64) DEFAULT NULL COMMENT '批次编码',
+  `warehouse_id` bigint NOT NULL COMMENT '仓库编号',
+  `location_id` bigint DEFAULT NULL COMMENT '库区编号',
+  `area_id` bigint DEFAULT NULL COMMENT '库位编号',
+  `quantity` decimal(10,2) NOT NULL COMMENT '差异数量',
+  `taking_quantity` decimal(10,2) NOT NULL COMMENT '盘点数量',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_task_id` (`task_id`) USING BTREE COMMENT '盘点任务编号索引'
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 盘点结果表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_transaction
+DROP TABLE IF EXISTS `mes_wm_transaction`;
+CREATE TABLE `mes_wm_transaction` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `type` int NOT NULL COMMENT '事务类型',
+  `biz_type` int DEFAULT NULL COMMENT '业务类型',
+  `biz_id` bigint DEFAULT NULL COMMENT '来源业务主单 ID',
+  `biz_code` varchar(64) DEFAULT NULL COMMENT '来源业务单号',
+  `biz_line_id` bigint DEFAULT NULL COMMENT '来源业务行 ID',
+  `material_stock_id` bigint DEFAULT NULL COMMENT '库存记录 ID',
+  `related_transaction_id` bigint DEFAULT NULL COMMENT '关联的事务 ID',
+  `item_id` bigint NOT NULL COMMENT '物料 ID',
+  `quantity` decimal(14,4) NOT NULL COMMENT '本次变动数量（正数=入库，负数=出库）',
+  `batch_id` bigint DEFAULT NULL COMMENT '批次 ID',
+  `batch_code` varchar(64) DEFAULT NULL COMMENT '批次号',
+  `warehouse_id` bigint NOT NULL COMMENT '仓库 ID',
+  `location_id` bigint DEFAULT NULL COMMENT '库区 ID',
+  `area_id` bigint DEFAULT NULL COMMENT '库位 ID',
+  `transaction_time` datetime DEFAULT NULL COMMENT '事务发生时间',
+  `erp_time` datetime DEFAULT NULL COMMENT 'ERP 账期',
+  `receipt_time` datetime DEFAULT NULL COMMENT '入库时间',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_item_id` (`item_id`) USING BTREE,
+  KEY `idx_warehouse_id` (`warehouse_id`) USING BTREE,
+  KEY `idx_biz` (`biz_type`,`biz_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 库存事务流水' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_transfer
+DROP TABLE IF EXISTS `mes_wm_transfer`;
+CREATE TABLE `mes_wm_transfer` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(64) NOT NULL COMMENT '调拨单编号',
+  `name` varchar(255) DEFAULT NULL COMMENT '调拨单名称',
+  `type` tinyint NOT NULL COMMENT '调拨类型',
+  `delivery_flag` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否配送',
+  `recipient_name` varchar(64) DEFAULT NULL COMMENT '收货人',
+  `recipient_telephone` varchar(30) DEFAULT NULL COMMENT '联系电话',
+  `destination_address` varchar(255) DEFAULT NULL COMMENT '目的地',
+  `carrier` varchar(100) DEFAULT NULL COMMENT '承运商',
+  `shipping_number` varchar(100) DEFAULT NULL COMMENT '运输单号',
+  `confirm_flag` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否已确认',
+  `transfer_date` datetime DEFAULT NULL COMMENT '调拨日期',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_tenant_code` (`tenant_id`,`code`) USING BTREE,
+  KEY `idx_transfer_date` (`transfer_date`) USING BTREE,
+  KEY `idx_status` (`status`) USING BTREE,
+  KEY `idx_type` (`type`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 调拨单' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_transfer_detail
+DROP TABLE IF EXISTS `mes_wm_transfer_detail`;
+CREATE TABLE `mes_wm_transfer_detail` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `line_id` bigint NOT NULL COMMENT '调拨单行编号（关联 mes_wm_transfer_line.id）',
+  `transfer_id` bigint NOT NULL COMMENT '调拨单编号（关联 mes_wm_transfer.id）',
+  `item_id` bigint NOT NULL COMMENT '物料编号（关联 mes_md_item.id）',
+  `quantity` decimal(14,2) DEFAULT NULL COMMENT '调拨数量',
+  `batch_id` bigint DEFAULT NULL COMMENT '批次编号',
+  `to_warehouse_id` bigint DEFAULT NULL COMMENT '移入仓库编号（关联 mes_wm_warehouse.id）',
+  `to_location_id` bigint DEFAULT NULL COMMENT '移入库区编号（关联 mes_wm_warehouse_location.id）',
+  `to_area_id` bigint DEFAULT NULL COMMENT '移入库位编号（关联 mes_wm_warehouse_area.id）',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_line_id` (`line_id`) USING BTREE,
+  KEY `idx_transfer_id` (`transfer_id`) USING BTREE,
+  KEY `idx_item_id` (`item_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 调拨明细' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_transfer_line
+DROP TABLE IF EXISTS `mes_wm_transfer_line`;
+CREATE TABLE `mes_wm_transfer_line` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `transfer_id` bigint NOT NULL COMMENT '调拨单编号（关联 mes_wm_transfer.id）',
+  `material_stock_id` bigint DEFAULT NULL COMMENT '来源库存记录编号（关联 mes_wm_material_stock.id）',
+  `item_id` bigint NOT NULL COMMENT '物料编号（关联 mes_md_item.id）',
+  `quantity` decimal(14,2) DEFAULT NULL COMMENT '调拨数量',
+  `batch_id` bigint DEFAULT NULL COMMENT '批次编号',
+  `from_warehouse_id` bigint DEFAULT NULL COMMENT '移出仓库编号（关联 mes_wm_warehouse.id）',
+  `from_location_id` bigint DEFAULT NULL COMMENT '移出库区编号（关联 mes_wm_warehouse_location.id）',
+  `from_area_id` bigint DEFAULT NULL COMMENT '移出库位编号（关联 mes_wm_warehouse_area.id）',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_transfer_id` (`transfer_id`) USING BTREE,
+  KEY `idx_material_stock_id` (`material_stock_id`) USING BTREE,
+  KEY `idx_item_id` (`item_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 调拨单行' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_warehouse
+DROP TABLE IF EXISTS `mes_wm_warehouse`;
+CREATE TABLE `mes_wm_warehouse` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(64) NOT NULL COMMENT '仓库编码',
+  `name` varchar(255) NOT NULL COMMENT '仓库名称',
+  `address` varchar(255) DEFAULT NULL COMMENT '仓库地址',
+  `area` decimal(14,2) DEFAULT NULL COMMENT '仓库面积（平方米）',
+  `charge_user_id` bigint DEFAULT NULL COMMENT '负责人用户编号（system_users.id）',
+  `frozen` tinyint(1) NOT NULL DEFAULT '0' COMMENT '是否冻结',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_tenant_code` (`tenant_id`,`code`) USING BTREE,
+  UNIQUE KEY `uk_tenant_name` (`tenant_id`,`name`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 仓库主数据表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_warehouse_area
+DROP TABLE IF EXISTS `mes_wm_warehouse_area`;
+CREATE TABLE `mes_wm_warehouse_area` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(64) NOT NULL COMMENT '库位编码',
+  `name` varchar(255) NOT NULL COMMENT '库位名称',
+  `location_id` bigint NOT NULL COMMENT '所属库区编号（mes_wm_warehouse_location.id）',
+  `area` decimal(14,2) DEFAULT NULL COMMENT '库位面积（平方米）',
+  `max_load` decimal(14,2) DEFAULT NULL COMMENT '最大载重',
+  `position_x` int DEFAULT NULL COMMENT '库位位置 X',
+  `position_y` int DEFAULT NULL COMMENT '库位位置 Y',
+  `position_z` int DEFAULT NULL COMMENT '库位位置 Z',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态（0正常 1停用）',
+  `frozen` tinyint(1) NOT NULL DEFAULT '0' COMMENT '是否冻结',
+  `allow_item_mixing` tinyint(1) NOT NULL DEFAULT '1' COMMENT '是否允许物料混放',
+  `allow_batch_mixing` tinyint(1) NOT NULL DEFAULT '1' COMMENT '是否允许批次混放',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_tenant_location_code` (`tenant_id`,`location_id`,`code`) USING BTREE,
+  UNIQUE KEY `uk_tenant_location_name` (`tenant_id`,`location_id`,`name`) USING BTREE,
+  KEY `idx_location_id` (`location_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 库位主数据表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mes_wm_warehouse_location
+DROP TABLE IF EXISTS `mes_wm_warehouse_location`;
+CREATE TABLE `mes_wm_warehouse_location` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(64) NOT NULL COMMENT '库区编码',
+  `name` varchar(255) NOT NULL COMMENT '库区名称',
+  `warehouse_id` bigint NOT NULL COMMENT '所属仓库编号（mes_wm_warehouse.id）',
+  `area` decimal(14,2) DEFAULT NULL COMMENT '库区面积（平方米）',
+  `frozen` tinyint(1) NOT NULL DEFAULT '0' COMMENT '是否冻结',
+  `remark` varchar(500) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_tenant_warehouse_code` (`tenant_id`,`warehouse_id`,`code`) USING BTREE,
+  UNIQUE KEY `uk_tenant_warehouse_name` (`tenant_id`,`warehouse_id`,`name`) USING BTREE,
+  KEY `idx_warehouse_id` (`warehouse_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MES 库区主数据表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mp_account
+DROP TABLE IF EXISTS `mp_account`;
+CREATE TABLE `mp_account` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `name` varchar(100) DEFAULT NULL COMMENT '公众号名称',
+  `account` varchar(100) DEFAULT NULL COMMENT '公众号账号',
+  `app_id` varchar(100) DEFAULT NULL COMMENT '公众号appid',
+  `app_secret` varchar(100) DEFAULT NULL COMMENT '公众号密钥',
+  `url` varchar(100) DEFAULT NULL COMMENT '公众号url',
+  `token` varchar(100) DEFAULT NULL COMMENT '公众号token',
+  `aes_key` varchar(300) DEFAULT NULL COMMENT '加密密钥',
+  `qr_code_url` varchar(200) DEFAULT NULL COMMENT '二维码图片URL',
+  `remark` varchar(255) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_app_id` (`app_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='公众号账号表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mp_auto_reply
+DROP TABLE IF EXISTS `mp_auto_reply`;
+CREATE TABLE `mp_auto_reply` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `account_id` bigint NOT NULL COMMENT '公众号账号的编号',
+  `app_id` varchar(128) NOT NULL COMMENT '公众号 appId',
+  `type` tinyint NOT NULL COMMENT '回复类型',
+  `request_keyword` varchar(255) DEFAULT NULL COMMENT '请求的关键字',
+  `request_match` tinyint DEFAULT NULL COMMENT '请求的关键字的匹配',
+  `request_message_type` varchar(32) DEFAULT NULL COMMENT '请求的消息类型',
+  `response_message_type` varchar(32) NOT NULL COMMENT '回复的消息类型',
+  `response_content` varchar(1024) DEFAULT NULL COMMENT '回复的消息内容',
+  `response_media_id` varchar(128) DEFAULT NULL COMMENT '回复的媒体文件 id',
+  `response_media_url` varchar(1024) DEFAULT NULL COMMENT '回复的媒体文件 URL',
+  `response_title` varchar(128) DEFAULT NULL COMMENT '回复的标题',
+  `response_description` varchar(256) DEFAULT NULL COMMENT '回复的描述',
+  `response_thumb_media_id` varchar(128) DEFAULT NULL COMMENT '回复的缩略图的媒体 id',
+  `response_thumb_media_url` varchar(1024) DEFAULT NULL COMMENT '回复的缩略图的媒体 URL',
+  `response_articles` varchar(1024) DEFAULT NULL COMMENT '回复的图文消息数组',
+  `response_music_url` varchar(1024) DEFAULT NULL COMMENT '回复的音乐链接',
+  `response_hq_music_url` varchar(1024) DEFAULT NULL COMMENT '回复的高质量音乐链接',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_app_id_type_request_message_type` (`app_id`,`type`,`request_message_type`) USING BTREE,
+  KEY `idx_app_id_type_request_match_request_keyword` (`app_id`,`type`,`request_match`,`request_keyword`) USING BTREE,
+  KEY `idx_account_id` (`account_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='公众号消息自动回复表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mp_material
+DROP TABLE IF EXISTS `mp_material`;
+CREATE TABLE `mp_material` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `account_id` bigint NOT NULL COMMENT '公众号账号的编号',
+  `app_id` varchar(128) NOT NULL COMMENT '公众号 appId',
+  `media_id` varchar(128) NOT NULL COMMENT '公众号素材 id',
+  `type` varchar(32) NOT NULL COMMENT '文件类型',
+  `permanent` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否永久',
+  `url` varchar(1024) DEFAULT NULL COMMENT '文件服务器的 URL',
+  `name` varchar(255) DEFAULT NULL COMMENT '名字',
+  `mp_url` varchar(1024) DEFAULT NULL COMMENT '公众号文件 URL',
+  `title` varchar(255) DEFAULT NULL COMMENT '视频素材的标题',
+  `introduction` varchar(255) DEFAULT NULL COMMENT '视频素材的描述',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_account_id_media_id` (`account_id`,`media_id`) USING BTREE,
+  KEY `idx_account_id` (`account_id`) USING BTREE,
+  KEY `idx_media_id` (`media_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='公众号素材表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mp_menu
+DROP TABLE IF EXISTS `mp_menu`;
+CREATE TABLE `mp_menu` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `account_id` bigint NOT NULL COMMENT '微信公众号ID',
+  `app_id` varchar(128) NOT NULL COMMENT '微信公众号 appid',
+  `name` varchar(255) DEFAULT NULL COMMENT '菜单名称',
+  `menu_key` varchar(255) DEFAULT NULL COMMENT '菜单标识',
+  `parent_id` varchar(32) DEFAULT NULL COMMENT '父ID',
+  `type` varchar(32) NOT NULL DEFAULT '' COMMENT '按钮类型',
+  `url` varchar(500) DEFAULT NULL COMMENT '网页链接',
+  `mini_program_app_id` varchar(32) DEFAULT NULL COMMENT '小程序appid',
+  `mini_program_page_path` varchar(200) DEFAULT NULL COMMENT '小程序页面路径',
+  `article_id` varchar(200) DEFAULT NULL COMMENT '跳转图文的媒体编号',
+  `reply_message_type` varchar(32) DEFAULT NULL COMMENT '消息类型',
+  `reply_content` varchar(1024) DEFAULT NULL COMMENT '回复的消息内容',
+  `reply_media_id` varchar(128) DEFAULT NULL COMMENT '回复的媒体文件 id',
+  `reply_media_url` varchar(1024) DEFAULT NULL COMMENT '回复的媒体文件 URL',
+  `reply_title` varchar(128) DEFAULT NULL COMMENT '回复的标题',
+  `reply_description` varchar(256) DEFAULT NULL COMMENT '回复的描述',
+  `reply_thumb_media_id` varchar(128) DEFAULT NULL COMMENT '回复的缩略图的媒体 id',
+  `reply_thumb_media_url` varchar(1024) DEFAULT NULL COMMENT '回复的缩略图的媒体 URL',
+  `reply_articles` varchar(1024) DEFAULT NULL COMMENT '回复的图文消息数组',
+  `reply_music_url` varchar(1024) DEFAULT NULL COMMENT '回复的音乐链接',
+  `reply_hq_music_url` varchar(1024) DEFAULT NULL COMMENT '回复的高质量音乐链接',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_app_id` (`app_id`) USING BTREE,
+  KEY `idx_account_id` (`account_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='公众号菜单表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mp_message
+DROP TABLE IF EXISTS `mp_message`;
+CREATE TABLE `mp_message` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `msg_id` bigint DEFAULT NULL COMMENT '微信公众号的消息编号',
+  `account_id` bigint NOT NULL COMMENT '公众号账号的编号',
+  `app_id` varchar(128) NOT NULL COMMENT '公众号 appId',
+  `user_id` bigint NOT NULL COMMENT '公众号粉丝的编号',
+  `openid` varchar(100) NOT NULL COMMENT '公众号粉丝标志',
+  `type` varchar(32) NOT NULL COMMENT '消息类型',
+  `send_from` tinyint NOT NULL COMMENT '消息来源',
+  `content` varchar(1024) DEFAULT NULL COMMENT '消息内容',
+  `media_id` varchar(128) DEFAULT NULL COMMENT '媒体文件 id',
+  `media_url` varchar(1024) DEFAULT NULL COMMENT '媒体文件 URL',
+  `recognition` varchar(1024) DEFAULT NULL COMMENT '语音识别后文本',
+  `format` varchar(16) DEFAULT NULL COMMENT '语音格式',
+  `title` varchar(128) DEFAULT NULL COMMENT '标题',
+  `description` varchar(256) DEFAULT NULL COMMENT '描述',
+  `thumb_media_id` varchar(128) DEFAULT NULL COMMENT '缩略图的媒体 id',
+  `thumb_media_url` varchar(1024) DEFAULT NULL COMMENT '缩略图的媒体 URL',
+  `url` varchar(500) DEFAULT NULL COMMENT '点击图文消息跳转链接',
+  `location_x` double DEFAULT NULL COMMENT '地理位置维度',
+  `location_y` double DEFAULT NULL COMMENT '地理位置经度',
+  `scale` double DEFAULT NULL COMMENT '地图缩放大小',
+  `label` varchar(128) DEFAULT NULL COMMENT '详细地址',
+  `articles` varchar(1024) DEFAULT NULL COMMENT '图文消息数组',
+  `music_url` varchar(1024) DEFAULT NULL COMMENT '音乐链接',
+  `hq_music_url` varchar(1024) DEFAULT NULL COMMENT '高质量音乐链接',
+  `event` varchar(64) DEFAULT NULL COMMENT '事件类型',
+  `event_key` varchar(64) DEFAULT NULL COMMENT '事件 Key',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_account_id` (`account_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='公众号消息表 ' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mp_message_template
+DROP TABLE IF EXISTS `mp_message_template`;
+CREATE TABLE `mp_message_template` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `account_id` bigint NOT NULL COMMENT '公众号账号的编号',
+  `app_id` varchar(128) NOT NULL COMMENT '公众号 appId',
+  `template_id` varchar(100) NOT NULL COMMENT '公众号模板ID',
+  `title` varchar(20) DEFAULT NULL COMMENT '标题',
+  `content` varchar(1024) DEFAULT NULL COMMENT '模板内容',
+  `example` varchar(200) DEFAULT NULL COMMENT '模板示例',
+  `primary_industry` varchar(50) DEFAULT NULL COMMENT '模板所属行业的一级行业',
+  `deputy_industry` varchar(50) DEFAULT NULL COMMENT '模板所属行业的二级行业',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_account_id` (`account_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='公众号模板消息' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mp_tag
+DROP TABLE IF EXISTS `mp_tag`;
+CREATE TABLE `mp_tag` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `tag_id` bigint DEFAULT NULL COMMENT '公众号标签 id',
+  `name` varchar(32) DEFAULT NULL COMMENT '标签名称',
+  `count` int DEFAULT '0' COMMENT '粉丝数量',
+  `account_id` bigint NOT NULL COMMENT '公众号账号的编号',
+  `app_id` varchar(128) NOT NULL COMMENT '公众号 appId',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_account_id` (`account_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='公众号标签表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for mp_user
+DROP TABLE IF EXISTS `mp_user`;
+CREATE TABLE `mp_user` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `openid` varchar(100) NOT NULL COMMENT '用户标识',
+  `union_id` varchar(100) DEFAULT NULL COMMENT '微信生态唯一标识',
+  `subscribe_status` tinyint NOT NULL COMMENT '关注状态',
+  `subscribe_time` datetime NOT NULL COMMENT '关注时间',
+  `nickname` varchar(64) DEFAULT NULL COMMENT '昵称',
+  `head_image_url` varchar(1024) DEFAULT NULL COMMENT '头像地址',
+  `unsubscribe_time` datetime DEFAULT NULL COMMENT '取消关注时间',
+  `language` varchar(30) DEFAULT NULL COMMENT '语言',
+  `country` varchar(30) DEFAULT NULL COMMENT '国家',
+  `province` varchar(30) DEFAULT NULL COMMENT '省份',
+  `city` varchar(30) DEFAULT NULL COMMENT '城市',
+  `remark` varchar(128) DEFAULT NULL COMMENT '备注',
+  `tag_ids` varchar(255) DEFAULT NULL COMMENT '标签编号数组',
+  `account_id` bigint NOT NULL COMMENT '微信公众号ID',
+  `app_id` varchar(128) NOT NULL COMMENT '微信公众号 appid',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_app_id_openid` (`app_id`,`openid`) USING BTREE,
+  KEY `idx_account_id` (`account_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='公众号粉丝表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for pay_app
+DROP TABLE IF EXISTS `pay_app`;
+CREATE TABLE `pay_app` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '应用编号',
+  `app_key` varchar(64) NOT NULL COMMENT '应用标识',
+  `name` varchar(64) NOT NULL COMMENT '应用名',
+  `status` tinyint NOT NULL COMMENT '开启状态',
+  `remark` varchar(255) DEFAULT NULL COMMENT '备注',
+  `order_notify_url` varchar(1024) NOT NULL COMMENT '支付结果的回调地址',
+  `refund_notify_url` varchar(1024) NOT NULL COMMENT '退款结果的回调地址',
+  `transfer_notify_url` varchar(1024) DEFAULT NULL COMMENT '转账结果的回调地址',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_app_key` (`app_key`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='支付应用信息' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for pay_channel
+DROP TABLE IF EXISTS `pay_channel`;
+CREATE TABLE `pay_channel` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '商户编号',
+  `code` varchar(32) NOT NULL COMMENT '渠道编码',
+  `status` tinyint NOT NULL COMMENT '开启状态',
+  `remark` varchar(255) DEFAULT NULL COMMENT '备注',
+  `fee_rate` double NOT NULL DEFAULT '0' COMMENT '渠道费率，单位：百分比',
+  `app_id` bigint NOT NULL COMMENT '应用编号',
+  `config` varchar(15000) NOT NULL COMMENT '支付渠道配置',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_app_id_code` (`app_id`,`code`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='支付渠道\n' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for pay_demo_order
+DROP TABLE IF EXISTS `pay_demo_order`;
+CREATE TABLE `pay_demo_order` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '订单编号',
+  `user_id` bigint unsigned NOT NULL COMMENT '用户编号',
+  `spu_id` bigint NOT NULL COMMENT '商品编号',
+  `spu_name` varchar(255) NOT NULL COMMENT '商品名字',
+  `price` int NOT NULL COMMENT '价格，单位：分',
+  `pay_status` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否已支付：[0:未支付 1:已经支付过]',
+  `pay_order_id` bigint DEFAULT NULL COMMENT '支付订单编号',
+  `pay_channel_code` varchar(16) DEFAULT NULL COMMENT '支付成功的支付渠道',
+  `pay_time` datetime DEFAULT NULL COMMENT '订单支付时间',
+  `pay_refund_id` bigint DEFAULT NULL COMMENT '退款订单编号',
+  `refund_price` int NOT NULL DEFAULT '0' COMMENT '退款金额，单位：分',
+  `refund_time` datetime DEFAULT NULL COMMENT '退款时间',
+  `transfer_channel_package_info` varchar(2048) DEFAULT NULL COMMENT '渠道 package 信息',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='示例订单\n' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for pay_demo_withdraw
+DROP TABLE IF EXISTS `pay_demo_withdraw`;
+CREATE TABLE `pay_demo_withdraw` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '提现单编号',
+  `subject` varchar(32) NOT NULL COMMENT '提现标题',
+  `price` int NOT NULL COMMENT '提现金额，单位：分',
+  `user_account` varchar(64) NOT NULL COMMENT '收款人账号',
+  `user_name` varchar(64) DEFAULT NULL COMMENT '收款人姓名',
+  `type` tinyint NOT NULL COMMENT '提现方式',
+  `status` tinyint NOT NULL COMMENT '提现状态',
+  `pay_transfer_id` bigint DEFAULT NULL COMMENT '转账订单编号',
+  `transfer_channel_code` varchar(16) DEFAULT NULL COMMENT '转账渠道',
+  `transfer_time` datetime DEFAULT NULL COMMENT '转账支付时间',
+  `transfer_error_msg` varchar(4096) DEFAULT '' COMMENT '转账错误提示',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='示例业务提现单' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for pay_notify_log
+DROP TABLE IF EXISTS `pay_notify_log`;
+CREATE TABLE `pay_notify_log` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '日志编号',
+  `task_id` bigint NOT NULL COMMENT '通知任务编号',
+  `notify_times` tinyint NOT NULL COMMENT '第几次被通知',
+  `response` varchar(2048) NOT NULL COMMENT '请求参数',
+  `status` tinyint NOT NULL COMMENT '通知状态',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_task_id` (`task_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='支付通知 App 的日志' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for pay_notify_task
+DROP TABLE IF EXISTS `pay_notify_task`;
+CREATE TABLE `pay_notify_task` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '任务编号',
+  `app_id` bigint NOT NULL COMMENT '应用编号',
+  `type` tinyint NOT NULL COMMENT '通知类型',
+  `data_id` bigint NOT NULL COMMENT '数据编号',
+  `merchant_order_id` varchar(64) DEFAULT NULL COMMENT '商户订单编号（商户系统生成）',
+  `merchant_refund_id` varchar(64) DEFAULT NULL COMMENT '商户退款编号（商户系统生成）',
+  `merchant_transfer_id` varchar(64) DEFAULT NULL COMMENT '商户转账编号（商户系统生成）',
+  `status` tinyint NOT NULL COMMENT '通知状态',
+  `next_notify_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '下一次通知时间',
+  `last_execute_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '最后一次执行时间',
+  `notify_times` tinyint NOT NULL COMMENT '当前通知次数',
+  `max_notify_times` tinyint NOT NULL COMMENT '最大可通知次数',
+  `notify_url` varchar(1024) NOT NULL COMMENT '异步通知商户地址',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_status_next_notify_time` (`status`,`next_notify_time`) USING BTREE,
+  KEY `idx_app_id_status_create_time` (`app_id`,`status`,`create_time`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='商户支付、退款等的通知\n' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for pay_order
+DROP TABLE IF EXISTS `pay_order`;
+CREATE TABLE `pay_order` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '支付订单编号',
+  `app_id` bigint NOT NULL COMMENT '应用编号',
+  `channel_id` bigint DEFAULT NULL COMMENT '渠道编号',
+  `channel_code` varchar(32) DEFAULT NULL COMMENT '渠道编码',
+  `user_id` bigint DEFAULT NULL COMMENT '用户编号',
+  `user_type` tinyint DEFAULT NULL COMMENT '用户类型',
+  `merchant_order_id` varchar(64) NOT NULL COMMENT '商户订单编号',
+  `subject` varchar(32) NOT NULL COMMENT '商品标题',
+  `body` varchar(128) NOT NULL COMMENT '商品描述',
+  `notify_url` varchar(1024) NOT NULL COMMENT '异步通知地址',
+  `price` bigint NOT NULL COMMENT '支付金额，单位：分',
+  `channel_fee_rate` double DEFAULT '0' COMMENT '渠道手续费，单位：百分比',
+  `channel_fee_price` bigint DEFAULT '0' COMMENT '渠道手续金额，单位：分',
+  `status` tinyint NOT NULL COMMENT '支付状态',
+  `user_ip` varchar(50) NOT NULL COMMENT '用户 IP',
+  `expire_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '订单失效时间',
+  `success_time` datetime DEFAULT NULL COMMENT '订单支付成功时间',
+  `extension_id` bigint DEFAULT NULL COMMENT '支付成功的订单拓展单编号',
+  `no` varchar(64) DEFAULT NULL COMMENT '支付订单号',
+  `refund_price` bigint NOT NULL COMMENT '退款总金额，单位：分',
+  `channel_user_id` varchar(255) DEFAULT NULL COMMENT '渠道用户编号',
+  `channel_order_no` varchar(64) DEFAULT NULL COMMENT '渠道订单号',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_app_id_merchant_order_id` (`app_id`,`merchant_order_id`) USING BTREE,
+  KEY `idx_no` (`no`) USING BTREE,
+  KEY `idx_status_expire_time` (`status`,`expire_time`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='支付订单\n' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for pay_order_extension
+DROP TABLE IF EXISTS `pay_order_extension`;
+CREATE TABLE `pay_order_extension` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '支付订单编号',
+  `no` varchar(64) NOT NULL COMMENT '支付订单号',
+  `order_id` bigint NOT NULL COMMENT '支付订单编号',
+  `channel_id` bigint NOT NULL COMMENT '渠道编号',
+  `channel_code` varchar(32) NOT NULL COMMENT '渠道编码',
+  `user_ip` varchar(50) NOT NULL COMMENT '用户 IP',
+  `status` tinyint NOT NULL COMMENT '支付状态',
+  `channel_extras` varchar(256) DEFAULT NULL COMMENT '支付渠道的额外参数',
+  `channel_error_code` varchar(128) DEFAULT NULL COMMENT '渠道调用报错时，错误码',
+  `channel_error_msg` varchar(256) DEFAULT NULL COMMENT '渠道调用报错时，错误信息',
+  `channel_notify_data` varchar(4096) DEFAULT NULL COMMENT '支付渠道异步通知的内容',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_no` (`no`) USING BTREE,
+  KEY `idx_order_id_status` (`order_id`,`status`) USING BTREE,
+  KEY `idx_status_create_time` (`status`,`create_time`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='支付订单\n' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for pay_refund
+DROP TABLE IF EXISTS `pay_refund`;
+CREATE TABLE `pay_refund` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '支付退款编号',
+  `no` varchar(64) NOT NULL COMMENT '退款单号',
+  `app_id` bigint NOT NULL COMMENT '应用编号',
+  `channel_id` bigint NOT NULL COMMENT '渠道编号',
+  `channel_code` varchar(32) NOT NULL COMMENT '渠道编码',
+  `order_id` bigint NOT NULL COMMENT '支付订单编号 pay_order 表id',
+  `order_no` varchar(64) NOT NULL COMMENT '支付订单 no',
+  `user_id` bigint DEFAULT NULL COMMENT '用户编号',
+  `user_type` tinyint DEFAULT NULL COMMENT '用户类型',
+  `merchant_order_id` varchar(64) NOT NULL COMMENT '商户订单编号（商户系统生成）',
+  `merchant_refund_id` varchar(64) NOT NULL COMMENT '商户退款订单号（商户系统生成）',
+  `notify_url` varchar(1024) NOT NULL COMMENT '异步通知商户地址',
+  `status` tinyint NOT NULL COMMENT '退款状态',
+  `pay_price` bigint NOT NULL COMMENT '支付金额,单位分',
+  `refund_price` bigint NOT NULL COMMENT '退款金额,单位分',
+  `reason` varchar(256) NOT NULL COMMENT '退款原因',
+  `user_ip` varchar(50) DEFAULT NULL COMMENT '用户 IP',
+  `channel_order_no` varchar(64) NOT NULL COMMENT '渠道订单号，pay_order 中的 channel_order_no 对应',
+  `channel_refund_no` varchar(64) DEFAULT NULL COMMENT '渠道退款单号，渠道返回',
+  `success_time` datetime DEFAULT NULL COMMENT '退款成功时间',
+  `channel_error_code` varchar(128) DEFAULT NULL COMMENT '渠道调用报错时，错误码',
+  `channel_error_msg` varchar(256) DEFAULT NULL COMMENT '渠道调用报错时，错误信息',
+  `channel_notify_data` varchar(4096) DEFAULT NULL COMMENT '支付渠道异步通知的内容',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_app_id_merchant_refund_id` (`app_id`,`merchant_refund_id`) USING BTREE,
+  KEY `idx_no` (`no`) USING BTREE,
+  KEY `idx_app_id_order_id_status` (`app_id`,`order_id`,`status`) USING BTREE,
+  KEY `idx_status` (`status`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='退款订单' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for pay_transfer
+DROP TABLE IF EXISTS `pay_transfer`;
+CREATE TABLE `pay_transfer` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `no` varchar(64) NOT NULL COMMENT '转账单号',
+  `app_id` bigint NOT NULL COMMENT '应用编号',
+  `channel_id` bigint NOT NULL COMMENT '转账渠道编号',
+  `channel_code` varchar(32) NOT NULL COMMENT '转账渠道编码',
+  `user_id` bigint DEFAULT NULL COMMENT '用户编号',
+  `user_type` tinyint DEFAULT NULL COMMENT '用户类型',
+  `merchant_transfer_id` varchar(64) NOT NULL COMMENT '商户转账单编号',
+  `status` tinyint NOT NULL COMMENT '转账状态',
+  `success_time` datetime DEFAULT NULL COMMENT '转账成功时间',
+  `price` int NOT NULL COMMENT '转账金额，单位：分',
+  `subject` varchar(512) NOT NULL COMMENT '转账标题',
+  `user_name` varchar(64) DEFAULT NULL COMMENT '收款人姓名',
+  `user_account` varchar(64) NOT NULL COMMENT '收款人账号',
+  `notify_url` varchar(1024) NOT NULL COMMENT '异步通知商户地址',
+  `user_ip` varchar(50) NOT NULL COMMENT '用户 IP',
+  `channel_extras` varchar(512) DEFAULT NULL COMMENT '渠道的额外参数',
+  `channel_transfer_no` varchar(64) DEFAULT NULL COMMENT '渠道转账单号',
+  `channel_error_code` varchar(128) DEFAULT NULL COMMENT '调用渠道的错误码',
+  `channel_error_msg` varchar(256) DEFAULT NULL COMMENT '调用渠道的错误提示',
+  `channel_notify_data` varchar(4096) DEFAULT NULL COMMENT '渠道的同步/异步通知的内容',
+  `channel_package_info` varchar(2048) DEFAULT NULL COMMENT '渠道 package 信息',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_app_id_merchant_transfer_id` (`app_id`,`merchant_transfer_id`) USING BTREE,
+  KEY `idx_no` (`no`) USING BTREE,
+  KEY `idx_status` (`status`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='转账单表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for pay_wallet
+DROP TABLE IF EXISTS `pay_wallet`;
+CREATE TABLE `pay_wallet` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `user_id` bigint NOT NULL COMMENT '用户编号',
+  `user_type` tinyint NOT NULL DEFAULT '0' COMMENT '用户类型',
+  `balance` int NOT NULL DEFAULT '0' COMMENT '余额，单位分',
+  `total_expense` int NOT NULL DEFAULT '0' COMMENT '累计支出，单位分',
+  `total_recharge` int NOT NULL DEFAULT '0' COMMENT '累计充值，单位分',
+  `freeze_price` int NOT NULL DEFAULT '0' COMMENT '冻结金额，单位分',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_user_id_user_type` (`user_id`,`user_type`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='会员钱包表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for pay_wallet_recharge
+DROP TABLE IF EXISTS `pay_wallet_recharge`;
+CREATE TABLE `pay_wallet_recharge` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `wallet_id` bigint NOT NULL COMMENT '会员钱包 id',
+  `total_price` int NOT NULL COMMENT '用户实际到账余额，例如充 100 送 20，则该值是 120',
+  `pay_price` int NOT NULL COMMENT '实际支付金额',
+  `bonus_price` int NOT NULL COMMENT '钱包赠送金额',
+  `package_id` bigint DEFAULT NULL COMMENT '充值套餐编号',
+  `pay_status` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否已支付：[0:未支付 1:已经支付过]',
+  `pay_order_id` bigint DEFAULT NULL COMMENT '支付订单编号',
+  `pay_channel_code` varchar(16) DEFAULT NULL COMMENT '支付成功的支付渠道',
+  `pay_time` datetime DEFAULT NULL COMMENT '订单支付时间',
+  `pay_refund_id` bigint DEFAULT NULL COMMENT '支付退款单编号',
+  `refund_total_price` int NOT NULL DEFAULT '0' COMMENT '退款金额，包含赠送金额',
+  `refund_pay_price` int NOT NULL DEFAULT '0' COMMENT '退款支付金额',
+  `refund_bonus_price` int NOT NULL DEFAULT '0' COMMENT '退款钱包赠送金额',
+  `refund_time` datetime DEFAULT NULL COMMENT '退款时间',
+  `refund_status` int NOT NULL DEFAULT '0' COMMENT '退款状态',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_wallet_id_pay_status_id` (`wallet_id`,`pay_status`,`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='会员钱包充值' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for pay_wallet_recharge_package
+DROP TABLE IF EXISTS `pay_wallet_recharge_package`;
+CREATE TABLE `pay_wallet_recharge_package` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `name` varchar(64) NOT NULL COMMENT '套餐名',
+  `pay_price` int NOT NULL COMMENT '支付金额',
+  `bonus_price` int NOT NULL COMMENT '赠送金额',
+  `status` tinyint NOT NULL COMMENT '状态',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='充值套餐表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for pay_wallet_transaction
+DROP TABLE IF EXISTS `pay_wallet_transaction`;
+CREATE TABLE `pay_wallet_transaction` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `wallet_id` bigint NOT NULL COMMENT '会员钱包 id',
+  `biz_type` tinyint NOT NULL COMMENT '关联类型',
+  `biz_id` varchar(64) NOT NULL COMMENT '关联业务编号',
+  `no` varchar(64) NOT NULL COMMENT '流水号',
+  `title` varchar(128) NOT NULL COMMENT '流水标题',
+  `price` int NOT NULL COMMENT '交易金额, 单位分',
+  `balance` int NOT NULL COMMENT '余额, 单位分',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_no` (`no`) USING BTREE,
+  KEY `idx_wallet_id_id` (`wallet_id`,`id`) USING BTREE,
+  KEY `idx_wallet_id_create_time` (`wallet_id`,`create_time`) USING BTREE,
+  KEY `idx_biz_id_biz_type` (`biz_id`,`biz_type`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='会员钱包流水表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for product_brand
+DROP TABLE IF EXISTS `product_brand`;
+CREATE TABLE `product_brand` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '品牌编号',
+  `name` varchar(255) NOT NULL COMMENT '品牌名称',
+  `pic_url` varchar(255) NOT NULL COMMENT '品牌图片',
+  `sort` int DEFAULT '0' COMMENT '品牌排序',
+  `description` varchar(1024) DEFAULT NULL COMMENT '品牌描述',
+  `status` tinyint NOT NULL COMMENT '状态',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='商品品牌' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for product_browse_history
+DROP TABLE IF EXISTS `product_browse_history`;
+CREATE TABLE `product_browse_history` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '记录编号',
+  `user_id` bigint NOT NULL COMMENT '用户编号',
+  `spu_id` bigint NOT NULL COMMENT '商品 SPU 编号',
+  `user_deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '用户是否删除',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_user_id` (`user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='商品浏览记录表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for product_category
+DROP TABLE IF EXISTS `product_category`;
+CREATE TABLE `product_category` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '分类编号',
+  `parent_id` bigint NOT NULL COMMENT '父分类编号',
+  `name` varchar(255) NOT NULL COMMENT '分类名称',
+  `pic_url` varchar(255) NOT NULL COMMENT '移动端分类图',
+  `sort` int DEFAULT '0' COMMENT '分类排序',
+  `status` tinyint NOT NULL COMMENT '开启状态',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='商品分类' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for product_comment
+DROP TABLE IF EXISTS `product_comment`;
+CREATE TABLE `product_comment` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '评论编号，主键自增',
+  `user_id` bigint NOT NULL COMMENT '评价人的用户编号，关联 MemberUserDO 的 id 编号',
+  `user_nickname` varchar(255) DEFAULT NULL COMMENT '评价人名称',
+  `user_avatar` varchar(1024) DEFAULT NULL COMMENT '评价人头像',
+  `anonymous` bit(1) NOT NULL COMMENT '是否匿名',
+  `order_id` bigint DEFAULT '0' COMMENT '交易订单编号，关联 TradeOrderDO 的 id 编号',
+  `order_item_id` bigint DEFAULT '0' COMMENT '交易订单项编号，关联 TradeOrderItemDO 的 id 编号',
+  `spu_id` bigint NOT NULL COMMENT '商品 SPU 编号，关联 ProductSpuDO 的 id',
+  `spu_name` varchar(255) DEFAULT NULL COMMENT '商品 SPU 名称',
+  `sku_id` bigint NOT NULL COMMENT '商品 SKU 编号，关联 ProductSkuDO 的 id 编号',
+  `sku_pic_url` varchar(256) NOT NULL COMMENT '图片地址',
+  `sku_properties` varchar(512) DEFAULT NULL COMMENT '属性数组，JSON 格式 [{propertId: , valueId: }, {propertId: , valueId: }]',
+  `visible` bit(1) DEFAULT b'0' COMMENT '是否可见，true:显示false:隐藏',
+  `scores` tinyint NOT NULL COMMENT '评分星级1-5分',
+  `description_scores` tinyint NOT NULL COMMENT '描述星级 1-5 星',
+  `benefit_scores` tinyint NOT NULL COMMENT '服务星级 1-5 星',
+  `content` varchar(1024) NOT NULL COMMENT '评论内容',
+  `pic_urls` varchar(4096) DEFAULT NULL COMMENT '评论图片地址数组',
+  `reply_status` bit(1) DEFAULT b'0' COMMENT '商家是否回复',
+  `reply_user_id` bigint DEFAULT NULL COMMENT '回复管理员编号，关联 AdminUserDO 的 id 编号',
+  `reply_content` varchar(1024) DEFAULT NULL COMMENT '商家回复内容',
+  `reply_time` datetime DEFAULT NULL COMMENT '商家回复时间',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_spu_id` (`spu_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='商品评论' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for product_favorite
+DROP TABLE IF EXISTS `product_favorite`;
+CREATE TABLE `product_favorite` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '收藏编号',
+  `user_id` bigint NOT NULL COMMENT '用户编号',
+  `spu_id` bigint NOT NULL COMMENT '商品 SPU 编号',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_user_id` (`user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='商品收藏表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for product_property
+DROP TABLE IF EXISTS `product_property`;
+CREATE TABLE `product_property` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `name` varchar(64) DEFAULT NULL COMMENT '名称',
+  `status` tinyint DEFAULT NULL COMMENT '状态',
+  `remark` varchar(128) DEFAULT NULL COMMENT '备注',
+  `create_time` datetime DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `update_time` datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `creator` varchar(64) DEFAULT NULL COMMENT '创建人',
+  `updater` varchar(64) DEFAULT NULL COMMENT '更新人',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='商品属性项' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for product_property_value
+DROP TABLE IF EXISTS `product_property_value`;
+CREATE TABLE `product_property_value` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `property_id` bigint DEFAULT NULL COMMENT '属性项的编号',
+  `name` varchar(128) DEFAULT NULL COMMENT '名称',
+  `remark` varchar(128) DEFAULT NULL COMMENT '备注',
+  `create_time` datetime DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `update_time` datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `creator` varchar(64) DEFAULT NULL COMMENT '创建人',
+  `updater` varchar(64) DEFAULT NULL COMMENT '更新人',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_property_id` (`property_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='商品属性值' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for product_sku
+DROP TABLE IF EXISTS `product_sku`;
+CREATE TABLE `product_sku` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `spu_id` bigint NOT NULL COMMENT 'spu编号',
+  `properties` varchar(512) DEFAULT NULL COMMENT '属性数组，JSON 格式 [{propertId: , valueId: }, {propertId: , valueId: }]',
+  `price` int NOT NULL DEFAULT '-1' COMMENT '商品价格，单位：分',
+  `market_price` int DEFAULT NULL COMMENT '市场价，单位：分',
+  `cost_price` int NOT NULL DEFAULT '-1' COMMENT '成本价，单位： 分',
+  `bar_code` varchar(64) DEFAULT NULL COMMENT 'SKU 的条形码',
+  `pic_url` varchar(256) NOT NULL COMMENT '图片地址',
+  `stock` int DEFAULT NULL COMMENT '库存',
+  `weight` double DEFAULT NULL COMMENT '商品重量，单位：kg 千克',
+  `volume` double DEFAULT NULL COMMENT '商品体积，单位：m^3 平米',
+  `first_brokerage_price` int DEFAULT NULL COMMENT '一级分销的佣金，单位：分',
+  `second_brokerage_price` int DEFAULT NULL COMMENT '二级分销的佣金，单位：分',
+  `sales_count` int DEFAULT NULL COMMENT '商品销量',
+  `create_time` datetime DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `update_time` datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `creator` varchar(64) DEFAULT NULL COMMENT '创建人',
+  `updater` varchar(255) DEFAULT NULL COMMENT '更新人',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_spu_id` (`spu_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='商品sku' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for product_spu
+DROP TABLE IF EXISTS `product_spu`;
+CREATE TABLE `product_spu` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '商品 SPU 编号，自增',
+  `name` varchar(128) NOT NULL COMMENT '商品名称',
+  `keyword` varchar(256) DEFAULT NULL COMMENT '关键字',
+  `introduction` varchar(256) DEFAULT NULL COMMENT '商品简介',
+  `description` text COMMENT '商品详情',
+  `category_id` bigint NOT NULL COMMENT '商品分类编号',
+  `brand_id` int DEFAULT NULL COMMENT '商品品牌编号',
+  `pic_url` varchar(256) NOT NULL COMMENT '商品封面图',
+  `slider_pic_urls` varchar(2000) DEFAULT '' COMMENT '商品轮播图地址\n 数组，以逗号分隔\n 最多上传15张',
+  `sort` int NOT NULL DEFAULT '0' COMMENT '排序字段',
+  `status` tinyint NOT NULL COMMENT '商品状态: 1 上架（开启） 0 下架（禁用） -1 回收',
+  `spec_type` bit(1) DEFAULT NULL COMMENT '规格类型：0 单规格 1 多规格',
+  `price` int NOT NULL DEFAULT '-1' COMMENT '商品价格，单位使用：分',
+  `market_price` int DEFAULT NULL COMMENT '市场价，单位使用：分',
+  `cost_price` int NOT NULL DEFAULT '-1' COMMENT '成本价，单位： 分',
+  `stock` int NOT NULL DEFAULT '0' COMMENT '库存',
+  `delivery_types` varchar(32) NOT NULL DEFAULT '' COMMENT '配送方式数组',
+  `delivery_template_id` bigint DEFAULT NULL COMMENT '物流配置模板编号',
+  `give_integral` int NOT NULL DEFAULT '0' COMMENT '赠送积分',
+  `sub_commission_type` bit(1) DEFAULT NULL COMMENT '分销类型',
+  `sales_count` int DEFAULT '0' COMMENT '商品销量',
+  `virtual_sales_count` int DEFAULT '0' COMMENT '虚拟销量',
+  `browse_count` int DEFAULT '0' COMMENT '商品点击量',
+  `create_time` datetime DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `update_time` datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `creator` varchar(64) DEFAULT NULL COMMENT '创建人',
+  `updater` varchar(64) DEFAULT NULL COMMENT '更新人',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_category_id` (`category_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='商品spu' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for product_statistics
+DROP TABLE IF EXISTS `product_statistics`;
+CREATE TABLE `product_statistics` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号，主键自增',
+  `time` date NOT NULL COMMENT '统计日期',
+  `spu_id` bigint NOT NULL COMMENT '商品 SPU 编号',
+  `browse_count` int NOT NULL DEFAULT '0' COMMENT '浏览量',
+  `browse_user_count` int NOT NULL DEFAULT '0' COMMENT '访客量',
+  `favorite_count` int NOT NULL DEFAULT '0' COMMENT '收藏数量',
+  `cart_count` int NOT NULL DEFAULT '0' COMMENT '加购数量',
+  `order_count` int NOT NULL DEFAULT '0' COMMENT '下单件数',
+  `order_pay_count` int NOT NULL DEFAULT '0' COMMENT '支付件数',
+  `order_pay_price` int NOT NULL DEFAULT '0' COMMENT '支付金额，单位：分',
+  `after_sale_count` int NOT NULL DEFAULT '0' COMMENT '退款件数',
+  `after_sale_refund_price` int NOT NULL DEFAULT '0' COMMENT '退款金额，单位：分',
+  `browse_convert_percent` int NOT NULL DEFAULT '0' COMMENT '访客支付转化率（百分比）',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_time` (`time`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='商品统计表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for promotion_article
+DROP TABLE IF EXISTS `promotion_article`;
+CREATE TABLE `promotion_article` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT COMMENT '文章管理编号',
+  `category_id` bigint NOT NULL COMMENT '分类编号',
+  `spu_id` bigint NOT NULL DEFAULT '0' COMMENT '关联商品编号',
+  `title` varchar(255) NOT NULL COMMENT '文章标题',
+  `author` varchar(255) DEFAULT '' COMMENT '文章作者',
+  `pic_url` varchar(255) NOT NULL COMMENT '文章封面图片地址',
+  `introduction` varchar(255) DEFAULT '' COMMENT '文章简介',
+  `browse_count` varchar(255) DEFAULT '' COMMENT '浏览次数',
+  `sort` int unsigned NOT NULL DEFAULT '0' COMMENT '排序',
+  `status` tinyint unsigned NOT NULL DEFAULT '0' COMMENT '状态',
+  `recommend_hot` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否热门(小程序)',
+  `recommend_banner` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否轮播图(小程序)',
+  `content` text NOT NULL COMMENT '文章内容',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_category_id` (`category_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='文章管理表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for promotion_article_category
+DROP TABLE IF EXISTS `promotion_article_category`;
+CREATE TABLE `promotion_article_category` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '文章分类编号',
+  `name` varchar(255) NOT NULL COMMENT '分类名称',
+  `pic_url` varchar(255) DEFAULT '' COMMENT '图标地址',
+  `status` tinyint NOT NULL DEFAULT '1' COMMENT '状态',
+  `sort` int NOT NULL DEFAULT '99999' COMMENT '排序',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='文章分类表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for promotion_banner
+DROP TABLE IF EXISTS `promotion_banner`;
+CREATE TABLE `promotion_banner` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT 'Banner 编号',
+  `title` varchar(64) NOT NULL DEFAULT '' COMMENT 'Banner 标题',
+  `pic_url` varchar(255) NOT NULL COMMENT '图片 URL',
+  `url` varchar(255) NOT NULL COMMENT '跳转地址',
+  `status` tinyint NOT NULL DEFAULT '-1' COMMENT '活动状态',
+  `sort` int DEFAULT NULL COMMENT '排序',
+  `position` tinyint NOT NULL COMMENT '位置',
+  `memo` varchar(255) DEFAULT NULL COMMENT '描述',
+  `browse_count` int DEFAULT NULL COMMENT 'Banner 点击次数',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Banner 广告位' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for promotion_bargain_activity
+DROP TABLE IF EXISTS `promotion_bargain_activity`;
+CREATE TABLE `promotion_bargain_activity` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '砍价活动编号',
+  `name` varchar(200) NOT NULL DEFAULT '' COMMENT '砍价活动名称',
+  `start_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '活动开始时间',
+  `end_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '活动结束时间',
+  `status` int NOT NULL DEFAULT '0' COMMENT '活动状态',
+  `spu_id` bigint NOT NULL DEFAULT '0' COMMENT '商品 SPU 编号',
+  `sku_id` bigint NOT NULL COMMENT '商品 SKU 编号',
+  `bargain_first_price` int NOT NULL DEFAULT '0' COMMENT '砍价起始价格，单位分',
+  `bargain_min_price` int NOT NULL DEFAULT '0' COMMENT '砍价底价，单位：分',
+  `stock` int NOT NULL DEFAULT '0' COMMENT '砍价库存',
+  `total_stock` int NOT NULL DEFAULT '0' COMMENT '砍价总库存',
+  `help_max_count` int NOT NULL DEFAULT '0' COMMENT '砍价人数',
+  `bargain_count` int NOT NULL DEFAULT '0' COMMENT '最大帮砍次数',
+  `total_limit_count` int NOT NULL DEFAULT '0' COMMENT '总限购数量',
+  `random_min_price` int NOT NULL DEFAULT '0' COMMENT '用户每次砍价的最小金额，单位：分',
+  `random_max_price` int NOT NULL DEFAULT '0' COMMENT '用户每次砍价的最大金额，单位：分',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_spu_id` (`spu_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='砍价活动' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for promotion_bargain_help
+DROP TABLE IF EXISTS `promotion_bargain_help`;
+CREATE TABLE `promotion_bargain_help` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '砍价助力编号',
+  `user_id` bigint NOT NULL COMMENT '用户编号',
+  `activity_id` bigint NOT NULL COMMENT '砍价活动名称',
+  `record_id` bigint NOT NULL DEFAULT '0' COMMENT '砍价记录编号',
+  `reduce_price` int NOT NULL DEFAULT '0' COMMENT '减少砍价，单位：分',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_record_id_user_id` (`record_id`,`user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='砍价助力表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for promotion_bargain_record
+DROP TABLE IF EXISTS `promotion_bargain_record`;
+CREATE TABLE `promotion_bargain_record` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '砍价记录编号',
+  `activity_id` bigint NOT NULL COMMENT '砍价活动名称',
+  `user_id` bigint NOT NULL COMMENT '用户编号',
+  `spu_id` bigint NOT NULL DEFAULT '0' COMMENT '商品 SPU 编号',
+  `sku_id` bigint NOT NULL COMMENT '商品 SKU 编号',
+  `bargain_first_price` int NOT NULL DEFAULT '0' COMMENT '砍价起始价格，单位：分',
+  `bargain_price` int NOT NULL DEFAULT '0' COMMENT '当前砍价，单位：分',
+  `status` int NOT NULL DEFAULT '0' COMMENT '砍价状态',
+  `order_id` bigint DEFAULT NULL COMMENT '订单编号',
+  `end_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '结束时间',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_user_id_activity_id` (`user_id`,`activity_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='砍价记录表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for promotion_combination_activity
+DROP TABLE IF EXISTS `promotion_combination_activity`;
+CREATE TABLE `promotion_combination_activity` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '活动编号',
+  `name` varchar(50) NOT NULL DEFAULT '' COMMENT '拼团名称',
+  `spu_id` bigint NOT NULL COMMENT '商品 SPU ID',
+  `total_limit_count` int NOT NULL COMMENT '总限购数量',
+  `single_limit_count` int NOT NULL COMMENT '单次限购数量',
+  `start_time` datetime NOT NULL COMMENT '开始时间',
+  `end_time` datetime NOT NULL COMMENT '结束时间',
+  `user_size` int DEFAULT NULL COMMENT '购买人数',
+  `virtual_group` int NOT NULL COMMENT '虚拟成团',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '活动状态：0开启 1关闭',
+  `limit_duration` int NOT NULL COMMENT '限制时长（小时）',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_spu_id` (`spu_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='拼团活动' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for promotion_combination_product
+DROP TABLE IF EXISTS `promotion_combination_product`;
+CREATE TABLE `promotion_combination_product` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `activity_id` bigint DEFAULT NULL COMMENT '拼团活动编号',
+  `spu_id` bigint DEFAULT NULL COMMENT '商品 SPU 编号',
+  `sku_id` bigint DEFAULT NULL COMMENT '商品 SKU 编号',
+  `activity_status` tinyint NOT NULL DEFAULT '0' COMMENT '拼团商品状态',
+  `activity_start_time` datetime NOT NULL COMMENT '活动开始时间点',
+  `activity_end_time` datetime NOT NULL COMMENT '活动结束时间点',
+  `combination_price` int NOT NULL DEFAULT '0' COMMENT '拼团价格，单位分',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_activity_id` (`activity_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='拼团商品' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for promotion_combination_record
+DROP TABLE IF EXISTS `promotion_combination_record`;
+CREATE TABLE `promotion_combination_record` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `activity_id` bigint DEFAULT NULL COMMENT '拼团活动编号',
+  `spu_id` bigint DEFAULT NULL COMMENT '商品 SPU 编号',
+  `pic_url` varchar(255) NOT NULL COMMENT '商品图片',
+  `spu_name` varchar(64) NOT NULL COMMENT '商品名称',
+  `sku_id` bigint DEFAULT NULL COMMENT '商品 SKU 编号',
+  `count` int DEFAULT NULL COMMENT '购买的商品数量',
+  `user_id` bigint DEFAULT NULL COMMENT '用户编号',
+  `nickname` varchar(64) DEFAULT '' COMMENT '用户昵称',
+  `avatar` varchar(255) DEFAULT '' COMMENT '用户头像',
+  `head_id` bigint DEFAULT NULL COMMENT '团长编号',
+  `order_id` bigint DEFAULT NULL COMMENT '订单编号',
+  `user_size` int NOT NULL COMMENT '可参团人数',
+  `user_count` int NOT NULL COMMENT '已参团人数',
+  `virtual_group` bit(1) DEFAULT NULL COMMENT '是否虚拟拼团',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '参与状态：1进行中 2已完成 3未完成',
+  `combination_price` int NOT NULL COMMENT '拼团商品单价，单位分',
+  `expire_time` datetime NOT NULL COMMENT '过期时间',
+  `start_time` datetime DEFAULT NULL COMMENT '开始时间 (订单付款后开始的时间)',
+  `end_time` datetime DEFAULT NULL COMMENT '结束时间（成团时间/失败时间）',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_user_id` (`user_id`) USING BTREE,
+  KEY `idx_head_id` (`head_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='拼团记录' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for promotion_coupon
+DROP TABLE IF EXISTS `promotion_coupon`;
+CREATE TABLE `promotion_coupon` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '优惠劵编号',
+  `template_id` bigint NOT NULL COMMENT '优惠劵模板编号',
+  `name` varchar(50) NOT NULL COMMENT '优惠劵名',
+  `status` tinyint NOT NULL COMMENT '优惠码状态\n     *\n     * 1-未使用\n     * 2-已使用\n     * 3-已失效',
+  `user_id` bigint NOT NULL COMMENT '用户编号',
+  `take_type` tinyint NOT NULL COMMENT '领取类型\n     *\n     * 1 - 用户主动领取\n     * 2 - 后台自动发放',
+  `use_price` int NOT NULL COMMENT '是否设置满多少金额可用，单位：分',
+  `valid_start_time` datetime NOT NULL COMMENT '生效开始时间',
+  `valid_end_time` datetime NOT NULL COMMENT '生效结束时间',
+  `product_scope` tinyint NOT NULL COMMENT '商品范围',
+  `product_scope_values` varchar(500) DEFAULT NULL COMMENT '商品范围编号的数组',
+  `discount_type` tinyint NOT NULL COMMENT '折扣类型',
+  `discount_percent` tinyint DEFAULT NULL COMMENT '折扣百分比',
+  `discount_price` int DEFAULT NULL COMMENT '优惠金额，单位：分',
+  `discount_limit_price` int DEFAULT NULL COMMENT '折扣上限',
+  `use_order_id` bigint DEFAULT NULL COMMENT '使用订单号',
+  `use_time` datetime DEFAULT NULL COMMENT '使用时间',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_user_id` (`user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='优惠劵' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for promotion_coupon_template
+DROP TABLE IF EXISTS `promotion_coupon_template`;
+CREATE TABLE `promotion_coupon_template` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '模板编号，自增唯一。',
+  `name` varchar(50) NOT NULL COMMENT '优惠劵名',
+  `description` varchar(512) DEFAULT NULL COMMENT '优惠劵描述',
+  `status` tinyint NOT NULL COMMENT '状态',
+  `total_count` int NOT NULL COMMENT '发放数量, -1 - 则表示不限制',
+  `take_limit_count` tinyint NOT NULL COMMENT '每人限领个数, -1 - 则表示不限制',
+  `take_type` tinyint NOT NULL COMMENT '领取方式',
+  `use_price` int NOT NULL COMMENT '是否设置满多少金额可用，单位：分',
+  `product_scope` tinyint NOT NULL COMMENT '商品范围',
+  `product_scope_values` varchar(500) DEFAULT NULL COMMENT '商品范围编号的数组',
+  `validity_type` tinyint NOT NULL COMMENT '生效日期类型',
+  `valid_start_time` datetime DEFAULT NULL COMMENT '固定日期-生效开始时间',
+  `valid_end_time` datetime DEFAULT NULL COMMENT '固定日期-生效结束时间',
+  `fixed_start_term` int DEFAULT NULL COMMENT '领取日期-开始天数',
+  `fixed_end_term` int DEFAULT NULL COMMENT '领取日期-结束天数',
+  `discount_type` int NOT NULL COMMENT '优惠类型：1-代金卷；2-折扣卷\n',
+  `discount_percent` tinyint DEFAULT NULL COMMENT '折扣百分比',
+  `discount_price` int DEFAULT NULL COMMENT '优惠金额，单位：分',
+  `discount_limit_price` int DEFAULT NULL COMMENT '折扣上限，仅在 discount_type 等于 2 时生效',
+  `take_count` int NOT NULL DEFAULT '0' COMMENT '领取优惠券的数量',
+  `use_count` int NOT NULL DEFAULT '0' COMMENT '使用优惠券的次数',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_take_type_status` (`take_type`,`status`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='优惠劵模板' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for promotion_discount_activity
+DROP TABLE IF EXISTS `promotion_discount_activity`;
+CREATE TABLE `promotion_discount_activity` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '活动编号',
+  `name` varchar(50) NOT NULL DEFAULT '' COMMENT '活动标题',
+  `status` tinyint NOT NULL DEFAULT '-1' COMMENT '活动状态',
+  `start_time` datetime NOT NULL COMMENT '开始时间',
+  `end_time` datetime NOT NULL COMMENT '结束时间',
+  `remark` varchar(255) DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='限时折扣活动' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for promotion_discount_product
+DROP TABLE IF EXISTS `promotion_discount_product`;
+CREATE TABLE `promotion_discount_product` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号，主键自增',
+  `activity_id` bigint NOT NULL COMMENT '活动编号',
+  `spu_id` bigint NOT NULL DEFAULT '-1' COMMENT '商品 SPU 编号',
+  `sku_id` bigint NOT NULL COMMENT '商品 SKU 编号',
+  `discount_type` int NOT NULL COMMENT '优惠类型\n     *\n     * 1-代金卷\n     * 2-折扣卷',
+  `discount_percent` smallint DEFAULT NULL COMMENT '折扣百分比',
+  `discount_price` int DEFAULT NULL COMMENT '优惠金额，单位：分',
+  `activity_status` tinyint NOT NULL DEFAULT '0' COMMENT '秒杀商品状态',
+  `activity_name` varchar(50) NOT NULL DEFAULT '' COMMENT '活动标题',
+  `activity_start_time` datetime NOT NULL COMMENT '活动开始时间点',
+  `activity_end_time` datetime NOT NULL COMMENT '活动结束时间点',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_sku_id` (`sku_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='限时折扣商品\n' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for promotion_diy_page
+DROP TABLE IF EXISTS `promotion_diy_page`;
+CREATE TABLE `promotion_diy_page` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '装修页面编号',
+  `template_id` bigint DEFAULT NULL COMMENT '装修模板编号',
+  `name` varchar(100) NOT NULL COMMENT '页面名称',
+  `remark` varchar(255) DEFAULT NULL COMMENT '备注',
+  `preview_pic_urls` varchar(2000) DEFAULT NULL COMMENT '预览图，多个逗号分隔',
+  `property` text COMMENT '页面属性，JSON 格式',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='装修页面' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for promotion_diy_template
+DROP TABLE IF EXISTS `promotion_diy_template`;
+CREATE TABLE `promotion_diy_template` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '装修模板编号',
+  `name` varchar(100) NOT NULL COMMENT '模板名称',
+  `used` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否使用',
+  `used_time` datetime DEFAULT NULL COMMENT '使用时间',
+  `remark` varchar(255) DEFAULT NULL COMMENT '备注',
+  `preview_pic_urls` varchar(2000) DEFAULT NULL COMMENT '预览图',
+  `property` text COMMENT '模板属性，JSON 格式',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='装修模板' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for promotion_kefu_conversation
+DROP TABLE IF EXISTS `promotion_kefu_conversation`;
+CREATE TABLE `promotion_kefu_conversation` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `user_id` bigint NOT NULL COMMENT '会话所属用户',
+  `last_message_time` datetime NOT NULL COMMENT '最后聊天时间',
+  `last_message_content` varchar(2048) NOT NULL COMMENT '最后聊天内容',
+  `last_message_content_type` int NOT NULL COMMENT '最后发送的消息类型',
+  `admin_pinned` bit(1) NOT NULL DEFAULT b'0' COMMENT '管理端置顶',
+  `user_deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '用户是否可见',
+  `admin_deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '管理员是否可见',
+  `admin_unread_message_count` int NOT NULL COMMENT '管理员未读消息数',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_user_id` (`user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='客服会话' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for promotion_kefu_message
+DROP TABLE IF EXISTS `promotion_kefu_message`;
+CREATE TABLE `promotion_kefu_message` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `conversation_id` bigint NOT NULL COMMENT '会话编号',
+  `sender_id` bigint NOT NULL COMMENT '发送人编号',
+  `sender_type` int NOT NULL COMMENT '发送人类型',
+  `receiver_id` bigint DEFAULT NULL COMMENT '接收人编号',
+  `receiver_type` int DEFAULT NULL COMMENT '接收人类型',
+  `content_type` int NOT NULL COMMENT '消息类型',
+  `content` varchar(2048) NOT NULL COMMENT '消息',
+  `read_status` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否已读',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_conversation_id_create_time` (`conversation_id`,`create_time`) USING BTREE,
+  KEY `idx_conversation_id_read_status` (`conversation_id`,`read_status`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='客服消息' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for promotion_point_activity
+DROP TABLE IF EXISTS `promotion_point_activity`;
+CREATE TABLE `promotion_point_activity` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '积分商城活动编号',
+  `spu_id` bigint NOT NULL COMMENT '商品 SPU ID',
+  `status` int NOT NULL COMMENT '活动状态',
+  `remark` varchar(255) DEFAULT NULL COMMENT '备注',
+  `sort` int NOT NULL COMMENT '排序',
+  `stock` int NOT NULL COMMENT '积分商城活动库存(剩余库存积分兑换时扣减)',
+  `total_stock` int NOT NULL COMMENT '积分商城活动总库存',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='积分商城活动' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for promotion_point_product
+DROP TABLE IF EXISTS `promotion_point_product`;
+CREATE TABLE `promotion_point_product` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '积分商城商品编号',
+  `activity_id` bigint NOT NULL COMMENT '积分商城活动 id',
+  `spu_id` bigint NOT NULL COMMENT '商品 SPU 编号',
+  `sku_id` bigint NOT NULL COMMENT '商品 SKU 编号',
+  `count` int NOT NULL COMMENT '可兑换次数',
+  `point` int NOT NULL COMMENT '所需兑换积分',
+  `price` int NOT NULL COMMENT '所需兑换金额，单位：分',
+  `stock` int NOT NULL COMMENT '积分商城商品库存',
+  `activity_status` int NOT NULL COMMENT '积分商城商品状态',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_activity_id` (`activity_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='积分商城商品' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for promotion_reward_activity
+DROP TABLE IF EXISTS `promotion_reward_activity`;
+CREATE TABLE `promotion_reward_activity` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '活动编号',
+  `name` varchar(50) NOT NULL DEFAULT '' COMMENT '活动标题',
+  `status` tinyint NOT NULL DEFAULT '-1' COMMENT '活动状态',
+  `start_time` datetime NOT NULL COMMENT '开始时间',
+  `end_time` datetime NOT NULL COMMENT '结束时间',
+  `remark` varchar(255) DEFAULT '' COMMENT '备注',
+  `condition_type` tinyint NOT NULL DEFAULT '-1' COMMENT '条件类型',
+  `product_scope` tinyint NOT NULL COMMENT '商品范围',
+  `product_scope_values` varchar(1024) DEFAULT NULL COMMENT '商品范围编号的数组',
+  `rules` varchar(2000) DEFAULT NULL COMMENT '优惠规则的数组',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='满减送活动' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for promotion_seckill_activity
+DROP TABLE IF EXISTS `promotion_seckill_activity`;
+CREATE TABLE `promotion_seckill_activity` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '秒杀活动编号',
+  `spu_id` bigint NOT NULL DEFAULT '0' COMMENT '秒杀活动商品',
+  `name` varchar(255) NOT NULL DEFAULT '' COMMENT '秒杀活动名称',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '活动状态',
+  `remark` varchar(1000) DEFAULT '' COMMENT '备注',
+  `start_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '活动开始时间',
+  `end_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '活动结束时间',
+  `sort` int NOT NULL DEFAULT '0' COMMENT '排序',
+  `config_ids` varchar(255) NOT NULL DEFAULT '0' COMMENT '秒杀时段 id 数组',
+  `total_limit_count` int DEFAULT '0' COMMENT '总限购数量',
+  `single_limit_count` int DEFAULT '0' COMMENT '单次限够数量',
+  `stock` int DEFAULT '0' COMMENT '秒杀库存',
+  `total_stock` int DEFAULT '0' COMMENT '秒杀总库存',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_spu_id` (`spu_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='秒杀活动' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for promotion_seckill_config
+DROP TABLE IF EXISTS `promotion_seckill_config`;
+CREATE TABLE `promotion_seckill_config` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `name` varchar(255) NOT NULL COMMENT '秒杀时段名称',
+  `start_time` varchar(25) NOT NULL COMMENT '开始时间点',
+  `end_time` varchar(25) NOT NULL COMMENT '结束时间点',
+  `slider_pic_urls` varchar(1024) NOT NULL COMMENT '秒杀主图',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '活动状态',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='秒杀时段' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for promotion_seckill_product
+DROP TABLE IF EXISTS `promotion_seckill_product`;
+CREATE TABLE `promotion_seckill_product` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '秒杀参与商品编号',
+  `activity_id` bigint NOT NULL DEFAULT '0' COMMENT '秒杀活动 id',
+  `config_ids` varchar(100) NOT NULL DEFAULT '0' COMMENT '秒杀时段 id 数组',
+  `spu_id` bigint NOT NULL DEFAULT '0' COMMENT '商品 spu_id',
+  `sku_id` bigint NOT NULL DEFAULT '0' COMMENT '商品 sku_id',
+  `seckill_price` int NOT NULL DEFAULT '0' COMMENT '秒杀金额，单位：分',
+  `stock` int NOT NULL DEFAULT '0' COMMENT '秒杀库存',
+  `activity_status` tinyint NOT NULL DEFAULT '0' COMMENT '秒杀商品状态',
+  `activity_start_time` datetime NOT NULL COMMENT '活动开始时间点',
+  `activity_end_time` datetime NOT NULL COMMENT '活动结束时间点',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_activity_id` (`activity_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='秒杀参与商品' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for trade_after_sale
+DROP TABLE IF EXISTS `trade_after_sale`;
+CREATE TABLE `trade_after_sale` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '售后编号',
+  `no` varchar(32) NOT NULL COMMENT '售后单号',
+  `type` tinyint DEFAULT NULL COMMENT '售后类型',
+  `status` int NOT NULL DEFAULT '0' COMMENT '售后状态',
+  `way` tinyint NOT NULL COMMENT '售后方式',
+  `user_id` bigint unsigned NOT NULL COMMENT '用户编号',
+  `apply_reason` varchar(255) NOT NULL COMMENT '申请原因',
+  `apply_description` varchar(255) DEFAULT NULL COMMENT '补充描述',
+  `apply_pic_urls` varchar(255) DEFAULT NULL COMMENT '补充凭证图片',
+  `order_id` bigint unsigned NOT NULL COMMENT '订单编号',
+  `order_no` varchar(32) NOT NULL COMMENT '订单流水号',
+  `order_item_Id` bigint unsigned NOT NULL COMMENT '订单项编号',
+  `spu_id` bigint unsigned NOT NULL COMMENT '商品 SPU 编号',
+  `spu_name` varchar(255) NOT NULL COMMENT '商品 SPU 名称',
+  `sku_id` bigint unsigned NOT NULL COMMENT '商品 SKU 编号',
+  `properties` json DEFAULT NULL COMMENT '商品属性数组，JSON 格式',
+  `pic_url` varchar(200) DEFAULT NULL COMMENT '商品图片',
+  `count` int NOT NULL COMMENT '购买数量',
+  `audit_time` datetime DEFAULT CURRENT_TIMESTAMP COMMENT '审批时间',
+  `audit_user_id` bigint unsigned DEFAULT NULL COMMENT '审批人',
+  `audit_reason` varchar(255) DEFAULT NULL COMMENT '审批备注',
+  `refund_price` int NOT NULL DEFAULT '0' COMMENT '退款金额，单位：分',
+  `pay_refund_id` bigint unsigned DEFAULT NULL COMMENT '支付退款编号',
+  `refund_time` datetime DEFAULT CURRENT_TIMESTAMP COMMENT '退款时间',
+  `logistics_id` bigint DEFAULT NULL COMMENT '退货物流公司编号',
+  `logistics_no` varchar(64) DEFAULT NULL COMMENT '退货物流单号',
+  `delivery_time` datetime DEFAULT NULL COMMENT '退货时间',
+  `receive_time` datetime DEFAULT NULL COMMENT '收货时间',
+  `receive_reason` varchar(255) DEFAULT NULL COMMENT '收货备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_user_id` (`user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='售后订单' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for trade_after_sale_log
+DROP TABLE IF EXISTS `trade_after_sale_log`;
+CREATE TABLE `trade_after_sale_log` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `user_id` bigint NOT NULL COMMENT '用户编号',
+  `user_type` tinyint NOT NULL COMMENT '用户类型',
+  `after_sale_id` bigint NOT NULL COMMENT '售后编号',
+  `before_status` tinyint DEFAULT NULL COMMENT '售后状态（之前）',
+  `after_status` tinyint NOT NULL COMMENT '售后状态（之后）',
+  `operate_type` tinyint NOT NULL COMMENT '操作类型',
+  `content` varchar(512) NOT NULL COMMENT '操作明细',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_after_sale_id` (`after_sale_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='售后订单日志' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for trade_brokerage_record
+DROP TABLE IF EXISTS `trade_brokerage_record`;
+CREATE TABLE `trade_brokerage_record` (
+  `id` int NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `user_id` bigint NOT NULL COMMENT '用户编号',
+  `biz_id` varchar(64) NOT NULL DEFAULT '' COMMENT '业务编号',
+  `biz_type` tinyint NOT NULL DEFAULT '0' COMMENT '业务类型：1-订单，2-提现',
+  `title` varchar(64) NOT NULL DEFAULT '' COMMENT '标题',
+  `price` int NOT NULL DEFAULT '0' COMMENT '金额',
+  `total_price` int NOT NULL DEFAULT '0' COMMENT '当前总佣金',
+  `description` varchar(500) NOT NULL DEFAULT '' COMMENT '说明',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态：0-待结算，1-已结算，2-已取消',
+  `frozen_days` int NOT NULL DEFAULT '0' COMMENT '冻结时间（天）',
+  `unfreeze_time` datetime DEFAULT NULL COMMENT '解冻时间',
+  `source_user_level` int NOT NULL DEFAULT '0' COMMENT '来源用户等级',
+  `source_user_id` bigint NOT NULL DEFAULT '0' COMMENT '来源用户编号',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_user_id` (`user_id`) USING BTREE COMMENT '用户编号',
+  KEY `idx_biz_type_biz_id` (`biz_type`,`biz_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='佣金记录' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for trade_brokerage_user
+DROP TABLE IF EXISTS `trade_brokerage_user`;
+CREATE TABLE `trade_brokerage_user` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '用户编号',
+  `bind_user_id` bigint DEFAULT NULL COMMENT '推广员编号',
+  `bind_user_time` datetime DEFAULT NULL COMMENT '推广员绑定时间',
+  `brokerage_enabled` bit(1) NOT NULL DEFAULT b'1' COMMENT '是否成为推广员',
+  `brokerage_time` datetime DEFAULT NULL COMMENT '成为分销员时间',
+  `brokerage_price` int NOT NULL DEFAULT '0' COMMENT '可用佣金',
+  `frozen_price` int NOT NULL DEFAULT '0' COMMENT '冻结佣金',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_bind_user_id` (`bind_user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='分销用户' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for trade_brokerage_withdraw
+DROP TABLE IF EXISTS `trade_brokerage_withdraw`;
+CREATE TABLE `trade_brokerage_withdraw` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `user_id` bigint NOT NULL COMMENT '用户编号',
+  `price` int NOT NULL DEFAULT '0' COMMENT '提现金额',
+  `fee_price` int NOT NULL DEFAULT '0' COMMENT '提现手续费',
+  `total_price` int NOT NULL DEFAULT '0' COMMENT '当前总佣金',
+  `type` tinyint NOT NULL DEFAULT '0' COMMENT '提现类型',
+  `user_name` varchar(64) DEFAULT NULL COMMENT '真实姓名',
+  `user_account` varchar(64) DEFAULT NULL COMMENT '账号',
+  `bank_name` varchar(100) DEFAULT NULL COMMENT '银行名称',
+  `bank_address` varchar(200) DEFAULT NULL COMMENT '开户地址',
+  `qr_code_url` varchar(512) DEFAULT NULL COMMENT '收款码',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态：0-审核中，10-审核通过 20-审核不通过；11 - 提现成功；21-提现失败',
+  `audit_reason` varchar(128) DEFAULT NULL COMMENT '审核驳回原因',
+  `audit_time` datetime DEFAULT NULL COMMENT '审核时间',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `pay_transfer_id` bigint DEFAULT NULL COMMENT '转账订单编号',
+  `transfer_channel_code` varchar(16) DEFAULT NULL COMMENT '转账渠道',
+  `transfer_time` datetime DEFAULT NULL COMMENT '转账支付时间',
+  `transfer_error_msg` varchar(4096) DEFAULT '' COMMENT '转账错误提示',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_user_id` (`user_id`) USING BTREE COMMENT '用户编号'
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='佣金提现' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for trade_cart
+DROP TABLE IF EXISTS `trade_cart`;
+CREATE TABLE `trade_cart` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号，唯一自增。',
+  `user_id` bigint NOT NULL COMMENT '用户编号',
+  `spu_id` bigint NOT NULL COMMENT '商品 SPU 编号',
+  `sku_id` bigint NOT NULL COMMENT '商品 SKU 编号',
+  `count` int NOT NULL COMMENT '商品购买数量',
+  `selected` bit(1) NOT NULL DEFAULT b'1' COMMENT '是否选中',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_user_id_sku_id` (`user_id`,`sku_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='购物车的商品信息' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for trade_config
+DROP TABLE IF EXISTS `trade_config`;
+CREATE TABLE `trade_config` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '自增主键',
+  `after_sale_refund_reasons` varchar(512) NOT NULL DEFAULT '' COMMENT '售后退款理由',
+  `after_sale_return_reasons` varchar(512) NOT NULL DEFAULT '' COMMENT '售后退货理由',
+  `delivery_express_free_enabled` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否启用全场包邮',
+  `delivery_express_free_price` int NOT NULL DEFAULT '0' COMMENT '全场包邮的最小金额，单位：分',
+  `delivery_pick_up_enabled` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否开启自提',
+  `brokerage_enabled` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否启用分佣',
+  `brokerage_enabled_condition` tinyint NOT NULL DEFAULT '1' COMMENT '分佣模式：1-人人分销 2-指定分销',
+  `brokerage_bind_mode` tinyint NOT NULL DEFAULT '1' COMMENT '分销关系绑定模式: 1-没有推广人，2-新用户, 3-扫码覆盖',
+  `brokerage_poster_urls` varchar(2000) DEFAULT '' COMMENT '分销海报图地址数组',
+  `brokerage_first_percent` int NOT NULL DEFAULT '0' COMMENT '一级返佣比例',
+  `brokerage_second_percent` int NOT NULL DEFAULT '0' COMMENT '二级返佣比例',
+  `brokerage_withdraw_min_price` int NOT NULL DEFAULT '0' COMMENT '用户提现最低金额',
+  `brokerage_withdraw_fee_percent` int NOT NULL DEFAULT '0' COMMENT '提现手续费百分比',
+  `brokerage_frozen_days` int NOT NULL DEFAULT '7' COMMENT '佣金冻结时间(天)',
+  `brokerage_withdraw_types` varchar(32) NOT NULL DEFAULT '1,2,3,4' COMMENT '提现方式：1-钱包；2-银行卡；3-微信；4-支付宝',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='交易中心配置' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for trade_delivery_express
+DROP TABLE IF EXISTS `trade_delivery_express`;
+CREATE TABLE `trade_delivery_express` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(64) NOT NULL COMMENT '快递公司编码',
+  `name` varchar(64) NOT NULL COMMENT '快递公司名称',
+  `logo` varchar(256) DEFAULT NULL COMMENT '快递公司 logo',
+  `sort` int NOT NULL DEFAULT '0' COMMENT '排序',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='快递公司' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for trade_delivery_express_template
+DROP TABLE IF EXISTS `trade_delivery_express_template`;
+CREATE TABLE `trade_delivery_express_template` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `name` varchar(64) NOT NULL COMMENT '模板名称',
+  `charge_mode` tinyint NOT NULL COMMENT '配送计费方式',
+  `sort` int NOT NULL DEFAULT '0' COMMENT '排序',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='快递运费模板' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for trade_delivery_express_template_charge
+DROP TABLE IF EXISTS `trade_delivery_express_template_charge`;
+CREATE TABLE `trade_delivery_express_template_charge` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号，自增',
+  `template_id` bigint NOT NULL COMMENT '快递运费模板编号',
+  `area_ids` text NOT NULL COMMENT '配送区域 id',
+  `charge_mode` tinyint NOT NULL COMMENT '配送计费方式',
+  `start_count` double NOT NULL COMMENT '首件数量',
+  `start_price` int NOT NULL COMMENT '起步价，单位：分',
+  `extra_count` double NOT NULL COMMENT '续件数量',
+  `extra_price` int NOT NULL COMMENT '额外价，单位：分',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_template_id` (`template_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='快递运费模板计费配置' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for trade_delivery_express_template_free
+DROP TABLE IF EXISTS `trade_delivery_express_template_free`;
+CREATE TABLE `trade_delivery_express_template_free` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `template_id` bigint NOT NULL COMMENT '快递运费模板编号',
+  `area_ids` text NOT NULL COMMENT '包邮区域 id',
+  `free_price` int NOT NULL COMMENT '包邮金额，单位：分',
+  `free_count` int NOT NULL DEFAULT '0' COMMENT '包邮件数,',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_template_id` (`template_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='快递运费模板包邮配置' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for trade_delivery_pick_up_store
+DROP TABLE IF EXISTS `trade_delivery_pick_up_store`;
+CREATE TABLE `trade_delivery_pick_up_store` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `name` varchar(64) NOT NULL COMMENT '门店名称',
+  `introduction` varchar(256) DEFAULT NULL COMMENT '门店简介',
+  `phone` varchar(16) NOT NULL COMMENT '门店手机',
+  `area_id` int NOT NULL COMMENT '区域编号',
+  `detail_address` varchar(256) NOT NULL COMMENT '门店详细地址',
+  `logo` varchar(256) NOT NULL COMMENT '门店 logo',
+  `opening_time` time NOT NULL COMMENT '营业开始时间',
+  `closing_time` time NOT NULL COMMENT '营业结束时间',
+  `latitude` double NOT NULL COMMENT '纬度',
+  `longitude` double NOT NULL COMMENT '经度',
+  `verify_user_ids` varchar(256) DEFAULT NULL COMMENT '核销用户编号数组',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '门店状态',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='自提门店' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for trade_order
+DROP TABLE IF EXISTS `trade_order`;
+CREATE TABLE `trade_order` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '订单编号',
+  `no` varchar(32) NOT NULL COMMENT '订单流水号',
+  `type` int NOT NULL DEFAULT '0' COMMENT '订单类型',
+  `terminal` int NOT NULL COMMENT '订单来源终端',
+  `user_id` bigint unsigned NOT NULL COMMENT '用户编号',
+  `user_ip` varchar(30) NOT NULL DEFAULT '' COMMENT '用户 IP',
+  `user_remark` varchar(200) DEFAULT NULL COMMENT '用户备注',
+  `status` int NOT NULL DEFAULT '0' COMMENT '订单状态',
+  `product_count` int NOT NULL COMMENT '购买的商品数量',
+  `cancel_type` int DEFAULT NULL COMMENT '取消类型',
+  `remark` varchar(200) DEFAULT NULL COMMENT '商家备注',
+  `comment_status` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否评价',
+  `brokerage_user_id` bigint DEFAULT NULL COMMENT '推广人编号',
+  `pay_order_id` bigint DEFAULT NULL COMMENT '支付订单编号',
+  `pay_status` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否已支付：[0:未支付 1:已经支付过]',
+  `pay_time` datetime DEFAULT NULL COMMENT '订单支付时间',
+  `pay_channel_code` varchar(16) DEFAULT NULL COMMENT '支付成功的支付渠道',
+  `finish_time` datetime DEFAULT NULL COMMENT '订单完成时间',
+  `cancel_time` datetime DEFAULT NULL COMMENT '订单取消时间',
+  `total_price` int NOT NULL DEFAULT '0' COMMENT '商品原价（总），单位：分',
+  `discount_price` int NOT NULL DEFAULT '0' COMMENT '订单优惠（总），单位：分',
+  `delivery_price` int NOT NULL DEFAULT '0' COMMENT '运费金额，单位：分',
+  `adjust_price` int NOT NULL DEFAULT '0' COMMENT '订单调价（总），单位：分',
+  `pay_price` int NOT NULL DEFAULT '0' COMMENT '应付金额（总），单位：分',
+  `delivery_type` tinyint NOT NULL COMMENT '配送类型',
+  `logistics_id` bigint DEFAULT NULL COMMENT '发货物流公司编号',
+  `logistics_no` varchar(64) DEFAULT NULL COMMENT '物流公司单号',
+  `delivery_time` datetime DEFAULT NULL COMMENT '发货时间',
+  `receive_time` datetime DEFAULT NULL COMMENT '收货时间',
+  `receiver_name` varchar(20) NOT NULL COMMENT '收件人名称',
+  `receiver_mobile` varchar(20) NOT NULL COMMENT '收件人手机',
+  `receiver_area_id` int DEFAULT NULL COMMENT '收件人地区编号',
+  `receiver_detail_address` varchar(255) DEFAULT NULL COMMENT '收件人详细地址',
+  `pick_up_store_id` bigint DEFAULT NULL COMMENT '自提门店编号',
+  `pick_up_verify_code` varchar(64) DEFAULT NULL COMMENT '自提核销码',
+  `refund_status` tinyint NOT NULL DEFAULT '0' COMMENT '售后状态',
+  `refund_price` int NOT NULL DEFAULT '0' COMMENT '退款金额，单位：分',
+  `coupon_id` bigint unsigned DEFAULT NULL COMMENT '优惠劵编号',
+  `coupon_price` int NOT NULL DEFAULT '0' COMMENT '优惠劵减免金额，单位：分',
+  `use_point` int NOT NULL DEFAULT '0' COMMENT '使用的积分',
+  `point_price` int NOT NULL DEFAULT '0' COMMENT '积分抵扣的金额',
+  `give_point` int NOT NULL DEFAULT '0' COMMENT '赠送的积分',
+  `refund_point` int NOT NULL DEFAULT '0' COMMENT '退还的使用的积分',
+  `vip_price` int NOT NULL DEFAULT '0' COMMENT 'VIP 减免金额，单位：分',
+  `give_coupon_template_counts` varchar(255) DEFAULT NULL COMMENT '赠送的优惠劵',
+  `give_coupon_ids` varchar(255) DEFAULT NULL COMMENT '赠送的优惠劵编号',
+  `seckill_activity_id` bigint DEFAULT NULL COMMENT '秒杀活动编号',
+  `bargain_activity_id` bigint DEFAULT NULL COMMENT '砍价活动编号',
+  `bargain_record_id` bigint DEFAULT NULL COMMENT '砍价记录编号',
+  `combination_activity_id` bigint DEFAULT NULL COMMENT '拼团活动编号',
+  `combination_head_id` bigint DEFAULT NULL COMMENT '拼团团长编号',
+  `combination_record_id` bigint DEFAULT NULL COMMENT '拼团记录编号',
+  `point_activity_id` bigint DEFAULT NULL COMMENT '积分活动编号',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_user_id` (`user_id`) USING BTREE,
+  KEY `idx_status_create_time` (`status`,`create_time`) USING BTREE,
+  KEY `idx_pick_up_verify_code` (`pick_up_verify_code`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='交易订单表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for trade_order_item
+DROP TABLE IF EXISTS `trade_order_item`;
+CREATE TABLE `trade_order_item` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '订单项编号',
+  `user_id` bigint unsigned NOT NULL COMMENT '用户编号',
+  `order_id` bigint unsigned NOT NULL COMMENT '订单编号',
+  `cart_id` bigint unsigned DEFAULT NULL COMMENT '购物车项编号',
+  `spu_id` bigint unsigned NOT NULL COMMENT '商品 SPU 编号',
+  `spu_name` varchar(255) NOT NULL COMMENT '商品 SPU 名称',
+  `sku_id` bigint unsigned NOT NULL COMMENT '商品 SKU 编号',
+  `properties` json DEFAULT NULL COMMENT '商品属性数组，JSON 格式',
+  `pic_url` varchar(200) DEFAULT NULL COMMENT '商品图片',
+  `count` int NOT NULL COMMENT '购买数量',
+  `comment_status` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否评价',
+  `price` int NOT NULL DEFAULT '0' COMMENT '商品原价（单），单位：分',
+  `discount_price` int NOT NULL DEFAULT '0' COMMENT '商品级优惠（总），单位：分',
+  `delivery_price` int NOT NULL DEFAULT '0' COMMENT '运费金额，单位：分',
+  `adjust_price` int NOT NULL DEFAULT '0' COMMENT '订单调价（总），单位：分',
+  `pay_price` int NOT NULL DEFAULT '0' COMMENT '子订单实付金额（总），不算主订单分摊金额，单位：分',
+  `coupon_price` int NOT NULL DEFAULT '0' COMMENT '优惠劵减免金额，单位：分',
+  `point_price` int NOT NULL DEFAULT '0' COMMENT '积分抵扣的金额',
+  `use_point` int NOT NULL DEFAULT '0' COMMENT '使用的积分',
+  `give_point` int NOT NULL DEFAULT '0' COMMENT '赠送的积分',
+  `vip_price` int NOT NULL DEFAULT '0' COMMENT 'VIP 减免金额，单位：分',
+  `after_sale_id` bigint unsigned DEFAULT NULL COMMENT '售后订单编号',
+  `after_sale_status` int NOT NULL DEFAULT '0' COMMENT '售后状态',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_order_id` (`order_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='交易订单明细表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for trade_order_log
+DROP TABLE IF EXISTS `trade_order_log`;
+CREATE TABLE `trade_order_log` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '日志主键',
+  `user_id` bigint NOT NULL COMMENT '用户编号',
+  `user_type` tinyint NOT NULL DEFAULT '0' COMMENT '用户类型',
+  `order_id` bigint NOT NULL COMMENT '订单号',
+  `before_status` tinyint DEFAULT NULL COMMENT '操作前状态',
+  `after_status` tinyint DEFAULT NULL COMMENT '操作后状态',
+  `operate_type` int NOT NULL DEFAULT '0' COMMENT '操作类型',
+  `content` varchar(2000) NOT NULL DEFAULT '' COMMENT '操作内容',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_order_id` (`order_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='交易订单日志' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for trade_statistics
+DROP TABLE IF EXISTS `trade_statistics`;
+CREATE TABLE `trade_statistics` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号，主键自增',
+  `time` datetime NOT NULL COMMENT '统计日期',
+  `order_create_count` int NOT NULL DEFAULT '0' COMMENT '创建订单数',
+  `order_pay_count` int NOT NULL DEFAULT '0' COMMENT '支付订单商品数',
+  `order_pay_price` int NOT NULL DEFAULT '0' COMMENT '总支付金额，单位：分',
+  `after_sale_count` int NOT NULL DEFAULT '0' COMMENT '退款订单数',
+  `after_sale_refund_price` int NOT NULL DEFAULT '0' COMMENT '总退款金额，单位：分',
+  `brokerage_settlement_price` int NOT NULL DEFAULT '0' COMMENT '佣金金额（已结算），单位：分',
+  `wallet_pay_price` int NOT NULL DEFAULT '0' COMMENT '总支付金额（余额），单位：分',
+  `recharge_pay_count` int NOT NULL DEFAULT '0' COMMENT '充值订单数',
+  `recharge_pay_price` int NOT NULL DEFAULT '0' COMMENT '充值金额，单位：分',
+  `recharge_refund_count` int NOT NULL DEFAULT '0' COMMENT '充值退款订单数',
+  `recharge_refund_price` int NOT NULL DEFAULT '0' COMMENT '充值退款金额，单位：分',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_time` (`time`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='交易统计表' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for wms_check_order
+DROP TABLE IF EXISTS `wms_check_order`;
+CREATE TABLE `wms_check_order` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `no` varchar(64) NOT NULL COMMENT '盘库单号',
+  `order_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '单据日期',
+  `status` int NOT NULL DEFAULT '0' COMMENT '盘库状态',
+  `remark` varchar(255) DEFAULT NULL COMMENT '备注',
+  `warehouse_id` bigint NOT NULL COMMENT '仓库编号',
+  `area_id` bigint NOT NULL DEFAULT '0' COMMENT '库区编号',
+  `total_quantity` decimal(20,2) NOT NULL DEFAULT '0.00' COMMENT '盈亏数量',
+  `total_price` decimal(16,2) DEFAULT NULL COMMENT '总金额（账面）',
+  `actual_price` decimal(16,2) DEFAULT NULL COMMENT '实际金额（盘点）',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_no` (`no`) USING BTREE,
+  KEY `idx_warehouse_id` (`warehouse_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='WMS 盘库单' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for wms_check_order_detail
+DROP TABLE IF EXISTS `wms_check_order_detail`;
+CREATE TABLE `wms_check_order_detail` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `order_id` bigint NOT NULL COMMENT '盘库单编号',
+  `sku_id` bigint NOT NULL COMMENT '商品 SKU 编号',
+  `warehouse_id` bigint NOT NULL COMMENT '仓库编号',
+  `area_id` bigint NOT NULL DEFAULT '0' COMMENT '库区编号',
+  `inventory_id` bigint DEFAULT NULL COMMENT '库存编号',
+  `inventory_detail_id` bigint DEFAULT NULL COMMENT '库存明细编号',
+  `batch_no` varchar(64) DEFAULT NULL COMMENT '批号',
+  `production_date` datetime DEFAULT NULL COMMENT '生产日期',
+  `expiration_date` datetime DEFAULT NULL COMMENT '过期日期',
+  `receipt_time` datetime DEFAULT NULL COMMENT '入库时间',
+  `quantity` decimal(20,2) NOT NULL DEFAULT '0.00' COMMENT '账面数量',
+  `check_quantity` decimal(20,2) NOT NULL DEFAULT '0.00' COMMENT '实盘数量',
+  `price` decimal(16,2) DEFAULT NULL COMMENT '单价',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_order_id` (`order_id`) USING BTREE,
+  KEY `idx_sku_id` (`sku_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='WMS 盘库单明细' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for wms_inventory
+DROP TABLE IF EXISTS `wms_inventory`;
+CREATE TABLE `wms_inventory` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `sku_id` bigint NOT NULL COMMENT '商品 SKU 编号',
+  `warehouse_id` bigint NOT NULL COMMENT '仓库编号',
+  `area_id` bigint NOT NULL DEFAULT '0' COMMENT '库区编号',
+  `quantity` decimal(20,2) NOT NULL DEFAULT '0.00' COMMENT '库存数量',
+  `remark` varchar(255) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_sku_id_warehouse_id` (`sku_id`,`warehouse_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='WMS 库存' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for wms_inventory_history
+DROP TABLE IF EXISTS `wms_inventory_history`;
+CREATE TABLE `wms_inventory_history` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `warehouse_id` bigint NOT NULL COMMENT '仓库编号',
+  `area_id` bigint NOT NULL DEFAULT '0' COMMENT '库区编号',
+  `sku_id` bigint NOT NULL COMMENT '商品 SKU 编号',
+  `quantity` decimal(20,2) NOT NULL DEFAULT '0.00' COMMENT '库存变化数量',
+  `before_quantity` decimal(20,2) DEFAULT NULL COMMENT '变化前库存数量',
+  `after_quantity` decimal(20,2) DEFAULT NULL COMMENT '变化后库存数量',
+  `batch_no` varchar(64) DEFAULT NULL COMMENT '批号',
+  `production_date` datetime DEFAULT NULL COMMENT '生产日期',
+  `expiration_date` datetime DEFAULT NULL COMMENT '过期日期',
+  `price` decimal(16,2) DEFAULT NULL COMMENT '单价',
+  `total_price` decimal(16,2) DEFAULT NULL COMMENT '库存变化金额',
+  `remark` varchar(255) DEFAULT NULL COMMENT '备注',
+  `order_id` bigint DEFAULT NULL COMMENT '操作单编号',
+  `order_no` varchar(64) DEFAULT NULL COMMENT '操作单号',
+  `order_type` int DEFAULT NULL COMMENT '操作类型',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_warehouse_id_create_time` (`warehouse_id`,`create_time`) USING BTREE,
+  KEY `idx_sku_id_create_time` (`sku_id`,`create_time`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='WMS 库存流水' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for wms_item
+DROP TABLE IF EXISTS `wms_item`;
+CREATE TABLE `wms_item` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(20) DEFAULT NULL COMMENT '商品编号',
+  `name` varchar(60) NOT NULL COMMENT '商品名称',
+  `category_id` bigint NOT NULL COMMENT '商品分类编号',
+  `unit` varchar(20) DEFAULT NULL COMMENT '单位',
+  `brand_id` bigint DEFAULT NULL COMMENT '商品品牌编号',
+  `remark` varchar(255) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='WMS 商品' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for wms_item_brand
+DROP TABLE IF EXISTS `wms_item_brand`;
+CREATE TABLE `wms_item_brand` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(20) NOT NULL COMMENT '品牌编号',
+  `name` varchar(30) NOT NULL COMMENT '品牌名称',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='WMS 商品品牌' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for wms_item_category
+DROP TABLE IF EXISTS `wms_item_category`;
+CREATE TABLE `wms_item_category` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `parent_id` bigint NOT NULL DEFAULT '0' COMMENT '父分类编号',
+  `code` varchar(20) NOT NULL COMMENT '分类编号',
+  `name` varchar(30) NOT NULL COMMENT '分类名称',
+  `sort` int NOT NULL DEFAULT '0' COMMENT '显示顺序',
+  `status` tinyint NOT NULL DEFAULT '1' COMMENT '状态（0 停用，1 正常）',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='WMS 商品分类' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for wms_item_sku
+DROP TABLE IF EXISTS `wms_item_sku`;
+CREATE TABLE `wms_item_sku` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `name` varchar(255) NOT NULL COMMENT '规格名称',
+  `item_id` bigint NOT NULL COMMENT '商品编号',
+  `bar_code` varchar(64) DEFAULT NULL COMMENT '条码',
+  `code` varchar(64) DEFAULT NULL COMMENT '规格编号',
+  `length` decimal(10,1) DEFAULT NULL COMMENT '长，单位 cm',
+  `width` decimal(10,1) DEFAULT NULL COMMENT '宽，单位 cm',
+  `height` decimal(10,1) DEFAULT NULL COMMENT '高，单位 cm',
+  `gross_weight` decimal(10,3) DEFAULT NULL COMMENT '毛重，单位 kg',
+  `net_weight` decimal(10,3) DEFAULT NULL COMMENT '净重，单位 kg',
+  `cost_price` decimal(16,2) DEFAULT NULL COMMENT '成本价（单位：元）',
+  `selling_price` decimal(16,2) DEFAULT NULL COMMENT '销售价（单位：元）',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='WMS 商品 SKU' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for wms_merchant
+DROP TABLE IF EXISTS `wms_merchant`;
+CREATE TABLE `wms_merchant` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(20) NOT NULL COMMENT '往来企业编号',
+  `name` varchar(60) NOT NULL COMMENT '往来企业名称',
+  `type` tinyint NOT NULL COMMENT '往来企业类型',
+  `level` varchar(10) DEFAULT NULL COMMENT '级别',
+  `bank_name` varchar(255) DEFAULT NULL COMMENT '开户行',
+  `bank_account` varchar(40) DEFAULT NULL COMMENT '银行账户',
+  `address` varchar(200) DEFAULT NULL COMMENT '地址',
+  `mobile` varchar(13) DEFAULT NULL COMMENT '手机号',
+  `telephone` varchar(13) DEFAULT NULL COMMENT '座机号',
+  `contact` varchar(30) DEFAULT NULL COMMENT '联系人',
+  `email` varchar(50) DEFAULT NULL COMMENT 'Email',
+  `remark` varchar(255) DEFAULT NULL COMMENT '备注',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='WMS 往来企业' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for wms_movement_order
+DROP TABLE IF EXISTS `wms_movement_order`;
+CREATE TABLE `wms_movement_order` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `no` varchar(64) NOT NULL COMMENT '移库单号',
+  `order_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '单据日期',
+  `status` int NOT NULL DEFAULT '0' COMMENT '移库状态',
+  `remark` varchar(255) DEFAULT NULL COMMENT '备注',
+  `source_warehouse_id` bigint NOT NULL COMMENT '来源仓库编号',
+  `source_area_id` bigint NOT NULL DEFAULT '0' COMMENT '来源库区编号',
+  `target_warehouse_id` bigint NOT NULL COMMENT '目标仓库编号',
+  `target_area_id` bigint NOT NULL DEFAULT '0' COMMENT '目标库区编号',
+  `total_quantity` decimal(20,2) NOT NULL DEFAULT '0.00' COMMENT '总数量',
+  `total_price` decimal(16,2) DEFAULT NULL COMMENT '总金额',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_no` (`no`) USING BTREE,
+  KEY `idx_source_warehouse_id` (`source_warehouse_id`) USING BTREE,
+  KEY `idx_target_warehouse_id` (`target_warehouse_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='WMS 移库单' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for wms_movement_order_detail
+DROP TABLE IF EXISTS `wms_movement_order_detail`;
+CREATE TABLE `wms_movement_order_detail` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `order_id` bigint NOT NULL COMMENT '移库单编号',
+  `sku_id` bigint NOT NULL COMMENT '商品 SKU 编号',
+  `source_warehouse_id` bigint NOT NULL COMMENT '来源仓库编号',
+  `source_area_id` bigint NOT NULL DEFAULT '0' COMMENT '来源库区编号',
+  `inventory_detail_id` bigint DEFAULT NULL COMMENT '库存明细编号',
+  `target_warehouse_id` bigint NOT NULL COMMENT '目标仓库编号',
+  `target_area_id` bigint NOT NULL DEFAULT '0' COMMENT '目标库区编号',
+  `batch_no` varchar(64) DEFAULT NULL COMMENT '批号',
+  `production_date` datetime DEFAULT NULL COMMENT '生产日期',
+  `expiration_date` datetime DEFAULT NULL COMMENT '过期日期',
+  `quantity` decimal(20,2) NOT NULL DEFAULT '0.00' COMMENT '移库数量',
+  `price` decimal(16,2) DEFAULT NULL COMMENT '单价',
+  `total_price` decimal(16,2) DEFAULT NULL COMMENT '行金额',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_order_id` (`order_id`) USING BTREE,
+  KEY `idx_sku_id` (`sku_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='WMS 移库单明细' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for wms_receipt_order
+DROP TABLE IF EXISTS `wms_receipt_order`;
+CREATE TABLE `wms_receipt_order` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `no` varchar(64) NOT NULL COMMENT '入库单号',
+  `type` int NOT NULL COMMENT '入库类型',
+  `order_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '单据日期',
+  `status` int NOT NULL DEFAULT '0' COMMENT '入库状态',
+  `biz_order_no` varchar(64) DEFAULT NULL COMMENT '业务订单号',
+  `merchant_id` bigint DEFAULT NULL COMMENT '往来企业编号',
+  `remark` varchar(255) DEFAULT NULL COMMENT '备注',
+  `warehouse_id` bigint NOT NULL COMMENT '仓库编号',
+  `area_id` bigint NOT NULL DEFAULT '0' COMMENT '库区编号',
+  `total_quantity` decimal(20,2) NOT NULL DEFAULT '0.00' COMMENT '总数量',
+  `total_price` decimal(16,2) DEFAULT NULL COMMENT '总金额',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_no` (`no`) USING BTREE,
+  KEY `idx_warehouse_id` (`warehouse_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='WMS 入库单' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for wms_receipt_order_detail
+DROP TABLE IF EXISTS `wms_receipt_order_detail`;
+CREATE TABLE `wms_receipt_order_detail` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `order_id` bigint NOT NULL COMMENT '入库单编号',
+  `sku_id` bigint NOT NULL COMMENT '商品 SKU 编号',
+  `warehouse_id` bigint NOT NULL COMMENT '仓库编号',
+  `area_id` bigint NOT NULL DEFAULT '0' COMMENT '库区编号',
+  `batch_no` varchar(64) DEFAULT NULL COMMENT '批号',
+  `production_date` datetime DEFAULT NULL COMMENT '生产日期',
+  `expiration_date` datetime DEFAULT NULL COMMENT '过期日期',
+  `quantity` decimal(20,2) NOT NULL DEFAULT '0.00' COMMENT '入库数量',
+  `price` decimal(16,2) DEFAULT NULL COMMENT '单价',
+  `total_price` decimal(16,2) DEFAULT NULL COMMENT '行金额',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_order_id` (`order_id`) USING BTREE,
+  KEY `idx_sku_id` (`sku_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='WMS 入库单明细' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for wms_shipment_order
+DROP TABLE IF EXISTS `wms_shipment_order`;
+CREATE TABLE `wms_shipment_order` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `no` varchar(64) NOT NULL COMMENT '出库单号',
+  `type` int NOT NULL COMMENT '出库类型',
+  `order_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '单据日期',
+  `status` int NOT NULL DEFAULT '0' COMMENT '出库状态',
+  `biz_order_no` varchar(64) DEFAULT NULL COMMENT '业务订单号',
+  `merchant_id` bigint DEFAULT NULL COMMENT '客户编号',
+  `remark` varchar(255) DEFAULT NULL COMMENT '备注',
+  `warehouse_id` bigint NOT NULL COMMENT '仓库编号',
+  `area_id` bigint NOT NULL DEFAULT '0' COMMENT '库区编号',
+  `total_quantity` decimal(20,2) NOT NULL DEFAULT '0.00' COMMENT '总数量',
+  `total_price` decimal(16,2) DEFAULT NULL COMMENT '总金额',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_no` (`no`) USING BTREE,
+  KEY `idx_warehouse_id` (`warehouse_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='WMS 出库单' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for wms_shipment_order_detail
+DROP TABLE IF EXISTS `wms_shipment_order_detail`;
+CREATE TABLE `wms_shipment_order_detail` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `order_id` bigint NOT NULL COMMENT '出库单编号',
+  `sku_id` bigint NOT NULL COMMENT '商品 SKU 编号',
+  `warehouse_id` bigint NOT NULL COMMENT '仓库编号',
+  `area_id` bigint NOT NULL DEFAULT '0' COMMENT '库区编号',
+  `inventory_detail_id` bigint DEFAULT NULL COMMENT '库存明细编号',
+  `batch_no` varchar(64) DEFAULT NULL COMMENT '批号',
+  `production_date` datetime DEFAULT NULL COMMENT '生产日期',
+  `expiration_date` datetime DEFAULT NULL COMMENT '过期日期',
+  `quantity` decimal(20,2) NOT NULL DEFAULT '0.00' COMMENT '出库数量',
+  `price` decimal(16,2) DEFAULT NULL COMMENT '单价',
+  `total_price` decimal(16,2) DEFAULT NULL COMMENT '行金额',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_order_id` (`order_id`) USING BTREE,
+  KEY `idx_sku_id` (`sku_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='WMS 出库单明细' ROW_FORMAT=DYNAMIC;
+
+-- Table structure for wms_warehouse
+DROP TABLE IF EXISTS `wms_warehouse`;
+CREATE TABLE `wms_warehouse` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(20) NOT NULL COMMENT '仓库编号',
+  `name` varchar(50) NOT NULL COMMENT '名称',
+  `remark` varchar(255) DEFAULT NULL COMMENT '备注',
+  `sort` int NOT NULL DEFAULT '0' COMMENT '排序',
+  `creator` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='WMS 仓库' ROW_FORMAT=DYNAMIC;
+
+-- ----------------------------
+-- 2026-11-28：远程只读元数据补充 2 张字段匹配的项目表
+-- 来源库：croa；两张表字段与当前源码匹配。
+-- ----------------------------
+
+-- Table structure for ai_workflow
+DROP TABLE IF EXISTS `ai_workflow`;
+CREATE TABLE `ai_workflow` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `name` varchar(255) NOT NULL COMMENT '流程名称',
+  `code` varchar(255) NOT NULL COMMENT '流程标识',
+  `graph` longtext NOT NULL COMMENT '流程模型',
+  `status` tinyint NOT NULL COMMENT '状态',
+  `remark` varchar(256) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='AI 工作流';
+
+-- Table structure for report_go_view_project
+DROP TABLE IF EXISTS `report_go_view_project`;
+CREATE TABLE `report_go_view_project` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '' COMMENT '项目名称',
+  `pic_url` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT '' COMMENT '预览图片URL',
+  `content` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci COMMENT '大屏JSON配置',
+  `status` tinyint NOT NULL DEFAULT '1' COMMENT '发布状态（0已发布 1未发布）',
+  `remark` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT '' COMMENT '备注',
+  `creator` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT '0' COMMENT '租户编号',
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='GoView 项目表';
+
+-- ====================================================================
+-- 第二部分：187 张源码推导表（待权威结构校对）
+-- ====================================================================
+
+-- yudao-module-ai/yudao-module-ai-server/src/main/java/cn/iocoder/yudao/module/ai/dal/dataobject/drama/AiDramaAudioDO.java
+DROP TABLE IF EXISTS `ai_drama_audio`;
+CREATE TABLE `ai_drama_audio` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `project_id` bigint NULL COMMENT '项目编号',
+  `character_id` bigint NULL COMMENT '角色编号：角色样音时为样音所属的角色；旁白、对白为空（对白的发言角色按分镜的台词确定）',
+  `type` int NULL COMMENT '类型',
+  `name` varchar(128) NULL COMMENT '名称',
+  `text` longtext NULL COMMENT '文案：合成本条音频的文本',
+  `voice` varchar(255) NULL COMMENT '音色：合成本条音频使用的 TTS 音色',
+  `storyboard_id` bigint NULL COMMENT '分镜编号：对白时为所属的分镜；其它类型为空（配乐、参考音频见 #storyboardIds）',
+  `duration` double NULL COMMENT '时长（秒）：保留小数，配乐、参考音频、角色样音按实际时长裁剪与混音',
+  `file_url` varchar(1024) NULL COMMENT '文件地址（文件服务）',
+  `storyboard_ids` json NULL COMMENT '使用的分镜编号数组：配乐、参考音频使用；为空表示未选用（候选）',
+  `volume` double NULL COMMENT '音量：0 ~ 1，配乐混音使用',
+  `start_offset` double NULL COMMENT '起播位置（秒）：从音频的第几秒开始使用',
+  `music_id` bigint NULL COMMENT 'AI 音乐编号：本项目生成的配乐使用，生成中为占位的那首，选用后为选中的那首；同批生成的其它版本由 AI 音乐记录提供；上传的音频为空',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_project_id` (`tenant_id`, `project_id`) USING BTREE,
+  KEY `idx_tenant_character_id` (`tenant_id`, `character_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='AI 短剧音频 DO：角色样音、旁白、对白、配乐、参考音频';
+
+-- yudao-module-ai/yudao-module-ai-server/src/main/java/cn/iocoder/yudao/module/ai/dal/dataobject/drama/AiDramaCanvasDO.java
+DROP TABLE IF EXISTS `ai_drama_canvas`;
+CREATE TABLE `ai_drama_canvas` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `project_id` bigint NULL COMMENT '项目编号',
+  `revision` bigint NULL COMMENT '修订号：每次保存加 1，用于避免多个窗口互相覆盖',
+  `document` json NULL COMMENT '画布文档：节点、连线等，JSON 对象',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_project_id` (`tenant_id`, `project_id`) USING BTREE,
+  KEY `idx_tenant_revision` (`tenant_id`, `revision`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='AI 短剧画布 DO：短剧项目内的流程画布，每个项目一份';
+
+-- yudao-module-ai/yudao-module-ai-server/src/main/java/cn/iocoder/yudao/module/ai/dal/dataobject/drama/AiDramaCharacterDO.java
+DROP TABLE IF EXISTS `ai_drama_character`;
+CREATE TABLE `ai_drama_character` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `project_id` bigint NULL COMMENT '项目编号',
+  `name` varchar(64) NULL COMMENT '角色名称',
+  `aliases` varchar(255) NULL COMMENT '别名、称呼，多个以逗号分隔：用于识别剧本、分镜中的角色',
+  `role_level` varchar(255) NULL COMMENT '角色层级',
+  `sex` int NULL COMMENT '性别',
+  `age_range` varchar(64) NULL COMMENT '年龄段，例如「约二十五岁」「成年」',
+  `personality_tags` json NULL COMMENT '性格标签数组',
+  `costume_tier` int NULL COMMENT '服装华丽度',
+  `description` varchar(2000) NULL COMMENT '角色设定',
+  `prompt` varchar(2000) NULL COMMENT '角色出图提示词',
+  `reference_image_url` varchar(1024) NULL COMMENT '角色参考图',
+  `voice_description` varchar(500) NULL COMMENT '声音描述：自然语言描述角色的声音，例如「三十岁男声，低沉、语速偏慢」，生成角色样音时使用',
+  `sample_text` varchar(500) NULL COMMENT '样音文本：生成角色样音时朗读的正文',
+  `sample_audio_id` bigint NULL COMMENT '当前选用的角色样音编号：为空表示未选',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_project_id` (`tenant_id`, `project_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='AI 短剧角色 DO';
+
+-- yudao-module-ai/yudao-module-ai-server/src/main/java/cn/iocoder/yudao/module/ai/dal/dataobject/drama/AiDramaCharacterAppearanceDO.java
+DROP TABLE IF EXISTS `ai_drama_character_appearance`;
+CREATE TABLE `ai_drama_character_appearance` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `character_id` bigint NULL COMMENT '角色编号',
+  `appearance_index` int NULL COMMENT '形象序号，从 0 开始：0 表示主形象，其余为角色下的第几个变化形象',
+  `change_reason` longtext NULL COMMENT '形象变化原因，例如换装、受伤',
+  `description` longtext NULL COMMENT '形象设定',
+  `reference_image_url` varchar(2048) NULL COMMENT '形象参考图：区别于角色的参考图 AiDramaCharacterDO#getReferenceImageUrl()',
+  `image_urls` json NULL COMMENT '候选图地址数组（文件服务）',
+  `image_descriptions` json NULL COMMENT '候选图描述数组：与 #imageUrls 按下标一一对应，为生成该图时的提示词',
+  `selected_index` int NULL COMMENT '选用的候选下标',
+  `previous_image_urls` json NULL COMMENT '上一轮候选图地址数组：重新生成后保留，用于撤销',
+  `previous_descriptions` json NULL COMMENT '上一轮候选图描述数组：与 #previousImageUrls 按下标一一对应',
+  `model_id` bigint NULL COMMENT '最近一次出图使用的绘画模型编号：供重试与展示',
+  `task_id` varchar(255) NULL COMMENT '出图任务编号：每次提交出图生成一个；异步出图的最终回写以它为条件，被标记失败后又重新提交时，旧的执行结果不再写入',
+  `status` int NULL COMMENT '最近一次生成的状态',
+  `error_message` varchar(255) NULL COMMENT '生成失败原因',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_character_id` (`tenant_id`, `character_id`) USING BTREE,
+  KEY `idx_tenant_model_id` (`tenant_id`, `model_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='AI 短剧角色形象版本 DO';
+
+-- yudao-module-ai/yudao-module-ai-server/src/main/java/cn/iocoder/yudao/module/ai/dal/dataobject/drama/AiDramaDirectorDO.java
+DROP TABLE IF EXISTS `ai_drama_director`;
+CREATE TABLE `ai_drama_director` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `project_id` bigint NULL COMMENT '项目编号',
+  `node_id` varchar(255) NULL COMMENT '画布节点编号：对应画布中预演节点的 id',
+  `revision` bigint NULL COMMENT '修订号：每次保存加 1，用于避免多个窗口互相覆盖',
+  `document` json NULL COMMENT '导演台文档：场景、机位、角色走位等，JSON 对象',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_project_id` (`tenant_id`, `project_id`) USING BTREE,
+  KEY `idx_tenant_revision` (`tenant_id`, `revision`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='AI 短剧导演台 DO：短剧项目画布中预演节点对应的导演台文档，每个节点一份';
+
+-- yudao-module-ai/yudao-module-ai-server/src/main/java/cn/iocoder/yudao/module/ai/dal/dataobject/drama/AiDramaLocationDO.java
+DROP TABLE IF EXISTS `ai_drama_location`;
+CREATE TABLE `ai_drama_location` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `project_id` bigint NULL COMMENT '项目编号',
+  `name` varchar(64) NULL COMMENT '场景名称',
+  `description` varchar(2000) NULL COMMENT '场景设定',
+  `crowd` bit(1) NULL COMMENT '是否有背景人群',
+  `crowd_description` varchar(500) NULL COMMENT '背景人群描述',
+  `available_slots` json NULL COMMENT '可站位置数组：分镜中角色的站位从中选取',
+  `descriptions` json NULL COMMENT '出图描述数组：多条差异化的场景出图描述',
+  `reference_image_url` varchar(1024) NULL COMMENT '用户参考图',
+  `image_urls` json NULL COMMENT '候选图地址数组（文件服务）',
+  `image_descriptions` json NULL COMMENT '候选图描述数组：与 #imageUrls 按下标一一对应，为生成该图时的提示词',
+  `selected_index` int NULL COMMENT '选用的候选下标',
+  `previous_image_urls` json NULL COMMENT '上一轮候选图地址数组：重新生成后保留，用于撤销',
+  `previous_descriptions` json NULL COMMENT '上一轮候选图描述数组：与 #previousImageUrls 按下标一一对应',
+  `model_id` bigint NULL COMMENT '最近一次出图使用的绘画模型编号：供重试与展示',
+  `task_id` varchar(255) NULL COMMENT '出图任务编号：每次提交出图生成一个；异步出图的最终回写以它为条件，被标记失败后又重新提交时，旧的执行结果不再写入',
+  `status` int NULL COMMENT '最近一次生成的状态',
+  `error_message` varchar(255) NULL COMMENT '生成失败原因',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_project_id` (`tenant_id`, `project_id`) USING BTREE,
+  KEY `idx_tenant_model_id` (`tenant_id`, `model_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='AI 短剧场景 DO';
+
+-- yudao-module-ai/yudao-module-ai-server/src/main/java/cn/iocoder/yudao/module/ai/dal/dataobject/drama/AiDramaMotionReferenceDO.java
+DROP TABLE IF EXISTS `ai_drama_motion_reference`;
+CREATE TABLE `ai_drama_motion_reference` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `project_id` bigint NULL COMMENT '项目编号',
+  `name` varchar(120) NULL COMMENT '名称',
+  `file_url` varchar(1024) NULL COMMENT '视频地址（文件服务）：分镜选用时写入 AiDramaStoryboardDO.Continuity#getReferenceVideoUrls()',
+  `duration` double NULL COMMENT '时长（秒）',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_project_id` (`tenant_id`, `project_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='AI 短剧动作参考 DO：短剧项目内上传的动作参考视频素材';
+
+-- yudao-module-ai/yudao-module-ai-server/src/main/java/cn/iocoder/yudao/module/ai/dal/dataobject/drama/AiDramaProjectDO.java
+DROP TABLE IF EXISTS `ai_drama_project`;
+CREATE TABLE `ai_drama_project` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `user_id` bigint NULL COMMENT '用户编号',
+  `name` varchar(64) NULL COMMENT '项目名称',
+  `description` varchar(500) NULL COMMENT '项目简介：AI 润色故事想法的结果，也作为生成剧本的输入',
+  `idea` longtext NULL COMMENT '故事想法',
+  `style` int NULL COMMENT '画风',
+  `aesthetic_skill_id` bigint NULL COMMENT '审美技能编号：出图时使用的视觉风格技能；为空表示不使用',
+  `director_skill_id` bigint NULL COMMENT '导演技能编号：导演风格技能；为空表示不使用',
+  `storyboard_skill_ids` json NULL COMMENT '分镜技能编号数组：规划、审阅分镜时按顺序使用',
+  `status` int NULL COMMENT '项目状态',
+  `public_status` bit(1) NULL COMMENT '是否公开：只有成片成功后才能公开',
+  `compose_aspect_ratio` varchar(255) NULL COMMENT '画幅，默认 9:16：项目的设置，用于生成镜头视频与成片',
+  `compose_transition_type` int NULL COMMENT '转场类型',
+  `compose_transition_duration_seconds` double NULL COMMENT '转场时长（秒）',
+  `compose_status` int NULL COMMENT '最近一次成片的状态',
+  `compose_task_id` varchar(255) NULL COMMENT '合成任务编号：每次提交合成生成一个；异步合成的最终回写以它为条件，被标记失败后又重新合成时，旧的执行结果不再写入',
+  `compose_progress` int NULL COMMENT '合成进度，0 ~ 100',
+  `compose_file_url` varchar(2048) NULL COMMENT '成片地址（文件服务）',
+  `compose_duration` double NULL COMMENT '成片时长（秒）',
+  `compose_storyboard_count` int NULL COMMENT '成片镜头数：成片实际拼接的镜头数，合成时可只选部分镜头',
+  `compose_error_message` varchar(255) NULL COMMENT '合成失败原因',
+  `compose_finish_time` datetime NULL COMMENT '最近一次合成完成时间',
+  `compose_videos` json NULL COMMENT '成片使用的镜头视频：按拼接顺序，合成成功时记录提交合成时的镜头与视频地址；',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_user_id` (`tenant_id`, `user_id`) USING BTREE,
+  KEY `idx_tenant_aesthetic_skill_id` (`tenant_id`, `aesthetic_skill_id`) USING BTREE,
+  KEY `idx_tenant_director_skill_id` (`tenant_id`, `director_skill_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='AI 短剧项目 DO';
+
+-- yudao-module-ai/yudao-module-ai-server/src/main/java/cn/iocoder/yudao/module/ai/dal/dataobject/drama/AiDramaScriptDO.java
+DROP TABLE IF EXISTS `ai_drama_script`;
+CREATE TABLE `ai_drama_script` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `project_id` bigint NULL COMMENT '项目编号',
+  `title` varchar(128) NULL COMMENT '剧本标题',
+  `tone` varchar(255) NULL COMMENT '叙事基调',
+  `outline` longtext NULL COMMENT '剧情大纲：公开作品作为剧情简介',
+  `content` longtext NULL COMMENT '剧本正文',
+  `source` int NULL COMMENT '剧本来源',
+  `creation_mode` int NULL COMMENT '创作模式：生成、打磨剧本时的创作方式',
+  `source_material` varchar(255) NULL COMMENT '创作资料：生成、打磨剧本时参考的原始资料',
+  `worldbuilding` varchar(255) NULL COMMENT '世界观设定：生成、打磨剧本时使用',
+  `revision_note` varchar(1000) NULL COMMENT '修订要求：本版剧本当前的制作与修订要求，修改时整体替换；之前的要求保留在旧版本剧本中',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_project_id` (`tenant_id`, `project_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='AI 短剧剧本 DO';
+
+-- yudao-module-ai/yudao-module-ai-server/src/main/java/cn/iocoder/yudao/module/ai/dal/dataobject/drama/AiDramaStoryboardDO.java
+DROP TABLE IF EXISTS `ai_drama_storyboard`;
+CREATE TABLE `ai_drama_storyboard` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `project_id` bigint NULL COMMENT '项目编号',
+  `script_id` bigint NULL COMMENT '采用的剧本编号',
+  `scene_no` int NULL COMMENT '镜头序号',
+  `title` varchar(128) NULL COMMENT '镜头标题',
+  `source_text` longtext NULL COMMENT '剧本原文：本镜对应的剧本片段',
+  `scene_text` longtext NULL COMMENT '画面描述：本镜画面内容的文字说明，用于展示',
+  `scene_type` int NULL COMMENT '场景类型',
+  `shot_type` varchar(32) NULL COMMENT '景别',
+  `camera_move` varchar(64) NULL COMMENT '运镜',
+  `duration` int NULL COMMENT '预计时长（秒）',
+  `photography_rules` json NULL COMMENT '摄影规则：光线、景深、构图、色调等，JSON 对象',
+  `acting_notes` json NULL COMMENT '表演指导：逐个出镜角色的表演指令',
+  `image_prompt` varchar(2000) NULL COMMENT '图片提示词：生成起始帧图片使用',
+  `video_prompt` varchar(2000) NULL COMMENT '视频提示词',
+  `dialogues` json NULL COMMENT '台词正文：按顺序的发言人与台词',
+  `characters` json NULL COMMENT '出场角色：每个角色引用一个形象，并指定站位',
+  `location_id` bigint NULL COMMENT '引用的场景编号',
+  `visual_asset_ids` json NULL COMMENT '本镜显式指定的道具编号：优先于道具的默认关联 AiDramaVisualAssetDO.ReferenceImages#getShotNumbers()',
+  `continuity` json NULL COMMENT '连续性设置：逐镜可选的生成设置',
+  `task_id` varchar(255) NULL COMMENT '上游视频任务编号',
+  `video_status` int NULL COMMENT '镜头视频状态',
+  `video_url` varchar(2048) NULL COMMENT '镜头视频地址（文件服务）',
+  `last_frame_url` varchar(2048) NULL COMMENT '镜头视频尾帧地址（文件服务）：供下一镜承接',
+  `video_model_id` bigint NULL COMMENT '镜头的视频模型编号：编辑时可预设，生成时优先使用；也记录生成使用的，查询任务时按它取密钥',
+  `video_model` varchar(255) NULL COMMENT '视频模型标识：生成时的快照',
+  `video_resolution` varchar(16) NULL COMMENT '生成使用的分辨率，例如 720p、768P（大小写按模型）：重新提交时沿用；空串表示不传',
+  `error_message` varchar(255) NULL COMMENT '镜头视频失败原因',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_project_id` (`tenant_id`, `project_id`) USING BTREE,
+  KEY `idx_tenant_video_model_id` (`tenant_id`, `video_model_id`) USING BTREE,
+  KEY `idx_tenant_location_id` (`tenant_id`, `location_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='AI 短剧分镜（镜头） DO';
+
+-- yudao-module-ai/yudao-module-ai-server/src/main/java/cn/iocoder/yudao/module/ai/dal/dataobject/drama/AiDramaVideoSubmissionDO.java
+DROP TABLE IF EXISTS `ai_drama_video_submission`;
+CREATE TABLE `ai_drama_video_submission` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `request_id` varchar(255) NULL COMMENT '请求编号：前端每次提交生成的 UUID，同一请求重复提交时据此识别',
+  `project_id` bigint NULL COMMENT '项目编号',
+  `storyboard_id` bigint NULL COMMENT '分镜编号',
+  `parameters_hash` varchar(255) NULL COMMENT '参数哈希：提交参数的 SHA-256，同一请求编号的参数不一致时拒绝；只存哈希，不存完整参数',
+  `model_id` bigint NULL COMMENT '视频模型编号',
+  `model` varchar(255) NULL COMMENT '视频模型标识：提交时的快照',
+  `first_frame_url` varchar(2048) NULL COMMENT '本次提交的首帧地址：图生视频时为提交的首帧，参考生视频、文生视频时为空',
+  `task_id` varchar(255) NULL COMMENT '上游视频任务编号：服务商受理后返回',
+  `status` int NULL COMMENT '状态',
+  `video_url` varchar(2048) NULL COMMENT '视频地址（文件服务）',
+  `last_frame_url` varchar(2048) NULL COMMENT '视频尾帧地址（文件服务）',
+  `error_message` varchar(255) NULL COMMENT '失败原因',
+  `previous_video` json NULL COMMENT '提交前的视频：提交时分镜的视频快照',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_storyboard_id` (`tenant_id`, `storyboard_id`) USING BTREE,
+  KEY `idx_tenant_project_id` (`tenant_id`, `project_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='AI 短剧镜头视频提交记录 DO：每次提交镜头视频一条，记录提交参数、上游任务与结果，以及提交前的视频';
+
+-- yudao-module-ai/yudao-module-ai-server/src/main/java/cn/iocoder/yudao/module/ai/dal/dataobject/drama/AiDramaVisualAssetDO.java
+DROP TABLE IF EXISTS `ai_drama_visual_asset`;
+CREATE TABLE `ai_drama_visual_asset` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `project_id` bigint NULL COMMENT '项目编号',
+  `storyboard_id` bigint NULL COMMENT '所属分镜编号：关键帧所属的分镜；道具等未绑定分镜时为空',
+  `parent_id` bigint NULL COMMENT '父资产编号：历史记录所属的当前资产；当前资产为空',
+  `kind` int NULL COMMENT '资产类型',
+  `title` varchar(128) NULL COMMENT '资产名称',
+  `prompt` varchar(2000) NULL COMMENT '出图提示词',
+  `reference_images` json NULL COMMENT '出图参考：参考图及判断关键帧是否过期的版本',
+  `image_url` varchar(2048) NULL COMMENT '结果图地址（文件服务）',
+  `model_id` bigint NULL COMMENT '生成使用的绘画模型编号',
+  `model` varchar(255) NULL COMMENT '模型标识：生成时的快照',
+  `source_hash` varchar(255) NULL COMMENT '出图输入摘要：对本次出图的输入计算，用于判断当前生成输入是否已变更',
+  `task_id` varchar(255) NULL COMMENT '出图任务编号：每次提交出图生成一个；异步出图的最终回写以它为条件，被标记失败后又重新提交时，旧的执行结果不再写入',
+  `status` int NULL COMMENT '最近一次生成的状态',
+  `error_message` varchar(255) NULL COMMENT '失败原因',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_parent_id` (`tenant_id`, `parent_id`) USING BTREE,
+  KEY `idx_tenant_project_id` (`tenant_id`, `project_id`) USING BTREE,
+  KEY `idx_tenant_storyboard_id` (`tenant_id`, `storyboard_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='AI 短剧视觉资产（道具等） DO';
+
+-- yudao-module-ai/yudao-module-ai-server/src/main/java/cn/iocoder/yudao/module/ai/dal/dataobject/ppt/AiPptDO.java
+DROP TABLE IF EXISTS `ai_ppt`;
+CREATE TABLE `ai_ppt` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `user_id` bigint NULL COMMENT '用户编号',
+  `title` varchar(255) NULL COMMENT '标题',
+  `source` int NULL COMMENT '素材来源',
+  `content` longtext NULL COMMENT '大纲或材料文本',
+  `file_url` varchar(2048) NULL COMMENT '上传材料文件地址',
+  `prompt` longtext NULL COMMENT '风格与设计要求',
+  `mode` int NULL COMMENT '格式',
+  `language` varchar(255) NULL COMMENT '语言：zh-CN、en',
+  `page_count` int NULL COMMENT '请求页数',
+  `chat_model_id` bigint NULL COMMENT '对话模型编号（生成分镜）',
+  `image_model_id` bigint NULL COMMENT '绘图模型编号（整页图）',
+  `slides` json NULL COMMENT '分镜与配图',
+  `cover_url` varchar(2048) NULL COMMENT '封面图地址',
+  `slide_count` int NULL COMMENT '分镜页数，0 表示还在分镜阶段',
+  `finish_count` int NULL COMMENT '已有配图页数',
+  `status` int NULL COMMENT '状态',
+  `attempt` int NULL COMMENT '生成轮次：每次进入生成中（新建、继续生成、单页重绘）加 1；切换版本也加 1',
+  `error_message` varchar(255) NULL COMMENT '失败原因',
+  `finish_time` datetime NULL COMMENT '完成时间',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_user_id` (`tenant_id`, `user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='AI PPT DO';
+
+-- yudao-module-ai/yudao-module-ai-server/src/main/java/cn/iocoder/yudao/module/ai/dal/dataobject/requestlog/AiRequestLogDO.java
+DROP TABLE IF EXISTS `ai_request_log`;
+CREATE TABLE `ai_request_log` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `request_id` varchar(255) NULL COMMENT '请求编号',
+  `user_id` bigint NULL COMMENT '用户编号',
+  `biz_type` int NULL COMMENT '业务类型',
+  `biz_id` bigint NULL COMMENT '业务编号',
+  `platform` varchar(255) NULL COMMENT '平台',
+  `model_id` bigint NULL COMMENT '模型编号',
+  `model` varchar(255) NULL COMMENT '模型标志',
+  `status` int NULL COMMENT '请求状态',
+  `error_message` varchar(255) NULL COMMENT '错误信息',
+  `begin_time` datetime NULL COMMENT '开始时间',
+  `end_time` datetime NULL COMMENT '结束时间',
+  `duration` bigint NULL COMMENT '执行时长，单位：毫秒',
+  `input_tokens` bigint NULL COMMENT '输入 Token 数',
+  `output_tokens` bigint NULL COMMENT '输出 Token 数',
+  `total_tokens` bigint NULL COMMENT '合计 Token 数',
+  `response_metadata` json NULL COMMENT '响应元数据',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='AI 请求日志 DO';
+
+-- yudao-module-ai/yudao-module-ai-server/src/main/java/cn/iocoder/yudao/module/ai/dal/dataobject/skill/AiSkillDO.java
+DROP TABLE IF EXISTS `ai_skill`;
+CREATE TABLE `ai_skill` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `name` varchar(64) NULL COMMENT '技能名称',
+  `description` varchar(1024) NULL COMMENT '技能描述',
+  `version` varchar(32) NULL COMMENT '版本，仅作文本标记',
+  `status` int NULL COMMENT '状态',
+  `remark` varchar(255) NULL COMMENT '备注',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='AI 技能 DO';
+
+-- yudao-module-ai/yudao-module-ai-server/src/main/java/cn/iocoder/yudao/module/ai/dal/dataobject/skill/AiSkillFileDO.java
+DROP TABLE IF EXISTS `ai_skill_file`;
+CREATE TABLE `ai_skill_file` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `skill_id` bigint NULL COMMENT '技能编号',
+  `parent_id` bigint NULL COMMENT '父目录编号',
+  `name` varchar(255) NULL COMMENT '文件或目录名称',
+  `type` int NULL COMMENT '类型',
+  `file_type` varchar(255) NULL COMMENT '文件类型，即小写的扩展名；目录为空',
+  `content` longtext NULL COMMENT '文件内容；目录为空',
+  `size` int NULL COMMENT '文件大小，单位：字节（UTF-8）；目录为 0',
+  `locked` bit(1) NULL COMMENT '是否固定',
+  `sort` int NULL COMMENT '排序',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_skill_id` (`tenant_id`, `skill_id`) USING BTREE,
+  KEY `idx_tenant_parent_id` (`tenant_id`, `parent_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='AI 技能文件 DO';
+
+-- yudao-module-ai/yudao-module-ai-server/src/main/java/cn/iocoder/yudao/module/ai/dal/dataobject/speech/AiSpeechDO.java
+DROP TABLE IF EXISTS `ai_speech`;
+CREATE TABLE `ai_speech` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `user_id` bigint NULL COMMENT '用户编号',
+  `model_id` bigint NULL COMMENT '模型编号',
+  `platform` varchar(255) NULL COMMENT '平台：提交时的快照',
+  `model` varchar(255) NULL COMMENT '模型标识：提交时的快照',
+  `api_key_id` bigint NULL COMMENT 'API 密钥编号：提交时绑定，异步任务后续按它查询',
+  `input_text` longtext NULL COMMENT '朗读文本',
+  `voice` varchar(255) NULL COMMENT '音色',
+  `format` varchar(255) NULL COMMENT '音频格式',
+  `speed` double NULL COMMENT '语速倍数，最多两位小数；为空时为 1',
+  `status` int NULL COMMENT '状态',
+  `task_id` varchar(255) NULL COMMENT '服务商的任务编号：异步任务（腾讯云）可轮询的编号；同步合成为空',
+  `audio_url` varchar(2048) NULL COMMENT '音频地址',
+  `audio_size` int NULL COMMENT '音频大小，单位：字节',
+  `error_message` varchar(255) NULL COMMENT '错误信息：已脱敏',
+  `finish_time` datetime NULL COMMENT '完成时间：已完成、已失败时记录',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_user_id` (`tenant_id`, `user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='AI 语音 DO';
+
+-- yudao-module-ai/yudao-module-ai-server/src/main/java/cn/iocoder/yudao/module/ai/dal/dataobject/video/AiVideoDO.java
+DROP TABLE IF EXISTS `ai_video`;
+CREATE TABLE `ai_video` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `user_id` bigint NULL COMMENT '用户编号',
+  `type` int NULL COMMENT '创作类型',
+  `mode` varchar(255) NULL COMMENT '生成方式：只有视频生成使用',
+  `platform` varchar(255) NULL COMMENT '平台',
+  `model_id` bigint NULL COMMENT '模型编号',
+  `model` varchar(255) NULL COMMENT '模型标识，冗余 AiModelDO#getModel()；即梦为 req_key',
+  `api_key_id` bigint NULL COMMENT 'API 密钥编号（提交时绑定）',
+  `prompt` longtext NULL COMMENT '提示词：数字人口播、动作模仿可为空',
+  `resolution` varchar(255) NULL COMMENT '分辨率，例如 720p、1080P（大小写按模型）',
+  `ratio` varchar(255) NULL COMMENT '画面比例，例如 16:9、9:16',
+  `duration` int NULL COMMENT '时长（秒）：未指定时，完成后取服务商返回的时长',
+  `options` json NULL COMMENT '其它生成参数快照：「做同款」带回表单',
+  `input_urls` json NULL COMMENT '输入文件：键为角色，值为文件服务的地址',
+  `status` int NULL COMMENT '状态',
+  `progress` int NULL COMMENT '进度（0-100）：服务商不返回进度，目前只在完成时置为 100',
+  `task_id` varchar(255) NULL COMMENT '服务商的任务编号',
+  `error_message` varchar(255) NULL COMMENT '错误信息',
+  `finish_time` datetime NULL COMMENT '完成时间',
+  `video_url` varchar(2048) NULL COMMENT '视频地址：转存到文件服务后的地址，不保存服务商的临时地址',
+  `cover_url` varchar(2048) NULL COMMENT '封面地址',
+  `public_status` bit(1) NULL COMMENT '是否公开',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_user_id` (`tenant_id`, `user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='AI 视频 DO';
+
+-- yudao-module-crm/yudao-module-crm-server/src/main/java/cn/iocoder/yudao/module/crm/dal/dataobject/permission/CrmOwnerRecordDO.java
+DROP TABLE IF EXISTS `crm_owner_record`;
+CREATE TABLE `crm_owner_record` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `biz_type` int NULL COMMENT 'CRM 业务类型',
+  `biz_id` bigint NULL COMMENT 'CRM 业务编号',
+  `pre_owner_user_id` bigint NULL COMMENT '变更前负责人',
+  `post_owner_user_id` bigint NULL COMMENT '变更后负责人',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='CRM 负责人变更记录 DO';
+
+-- yudao-module-crm/yudao-module-crm-server/src/main/java/cn/iocoder/yudao/module/crm/dal/dataobject/performance/CrmPerformanceConfigDO.java
+DROP TABLE IF EXISTS `crm_performance_config`;
+CREATE TABLE `crm_performance_config` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `biz_type` int NULL COMMENT '目标类型',
+  `object_id` bigint NULL COMMENT '目标对象编号',
+  `object_type` int NULL COMMENT '目标对象类型',
+  `year` int NULL COMMENT '年份',
+  `year_target_price` decimal(24,8) NULL COMMENT '年度目标金额',
+  `january_target_price` decimal(24,8) NULL COMMENT '一月目标金额',
+  `february_target_price` decimal(24,8) NULL COMMENT '二月目标金额',
+  `march_target_price` decimal(24,8) NULL COMMENT '三月目标金额',
+  `april_target_price` decimal(24,8) NULL COMMENT '四月目标金额',
+  `may_target_price` decimal(24,8) NULL COMMENT '五月目标金额',
+  `june_target_price` decimal(24,8) NULL COMMENT '六月目标金额',
+  `july_target_price` decimal(24,8) NULL COMMENT '七月目标金额',
+  `august_target_price` decimal(24,8) NULL COMMENT '八月目标金额',
+  `september_target_price` decimal(24,8) NULL COMMENT '九月目标金额',
+  `october_target_price` decimal(24,8) NULL COMMENT '十月目标金额',
+  `november_target_price` decimal(24,8) NULL COMMENT '十一月目标金额',
+  `december_target_price` decimal(24,8) NULL COMMENT '十二月目标金额',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_object_id` (`tenant_id`, `object_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='CRM 业绩目标 DO';
+
+-- yudao-module-fms/yudao-module-fms-server/src/main/java/cn/iocoder/yudao/module/fms/dal/dataobject/config/FmsAccountSetDO.java
+DROP TABLE IF EXISTS `fms_account_set`;
+CREATE TABLE `fms_account_set` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `company_code` varchar(64) NULL COMMENT '公司编码',
+  `company_name` varchar(255) NULL COMMENT '公司名称',
+  `company_profile` varchar(500) NULL COMMENT '公司简介',
+  `industry` varchar(255) NULL COMMENT '所在行业',
+  `location` varchar(255) NULL COMMENT '所在地',
+  `legal_representative` varchar(255) NULL COMMENT '法人代表',
+  `legal_representative_id_number` varchar(255) NULL COMMENT '身份证号',
+  `business_license_number` varchar(255) NULL COMMENT '营业执照号',
+  `organization_code` varchar(255) NULL COMMENT '组织机构代码',
+  `remark` varchar(500) NULL COMMENT '备注',
+  `contact_name` varchar(255) NULL COMMENT '联系人',
+  `office_telephone` varchar(32) NULL COMMENT '办公电话',
+  `mobile` varchar(32) NULL COMMENT '手机号码',
+  `fax_number` varchar(32) NULL COMMENT '传真号码',
+  `qq_number` varchar(255) NULL COMMENT 'QQ 号码',
+  `email` varchar(255) NULL COMMENT '邮箱',
+  `other_contact` varchar(255) NULL COMMENT '其他',
+  `address` varchar(255) NULL COMMENT '详细地址',
+  `currency_id` bigint NULL COMMENT '币种编号',
+  `start_time` datetime NULL COMMENT '启用期间',
+  `standard` int NULL COMMENT '会计制度',
+  `initialized` bit(1) NULL COMMENT '是否已初始化',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='FMS 账套 DO';
+
+-- yudao-module-fms/yudao-module-fms-server/src/main/java/cn/iocoder/yudao/module/fms/dal/dataobject/config/FmsAccountUserDO.java
+DROP TABLE IF EXISTS `fms_account_user`;
+CREATE TABLE `fms_account_user` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `account_set_id` bigint NULL COMMENT '账套编号',
+  `user_id` bigint NULL COMMENT '后台用户编号',
+  `default_status` bit(1) NULL COMMENT '是否默认账套',
+  `founder` bit(1) NULL COMMENT '是否账套创建人',
+  `level` int NULL COMMENT '成员权限级别',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_user_id` (`tenant_id`, `user_id`) USING BTREE,
+  KEY `idx_tenant_account_set_id` (`tenant_id`, `account_set_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='FMS 账套用户 DO';
+
+-- yudao-module-fms/yudao-module-fms-server/src/main/java/cn/iocoder/yudao/module/fms/dal/dataobject/config/FmsAuxiliaryCombinationDO.java
+DROP TABLE IF EXISTS `fms_assist_combination`;
+CREATE TABLE `fms_assist_combination` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `subject_id` bigint NULL COMMENT '科目编号',
+  `account_set_id` bigint NULL COMMENT '账套编号',
+  `items` json NULL COMMENT '辅助核算项目数组',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_account_set_id` (`tenant_id`, `account_set_id`) USING BTREE,
+  KEY `idx_tenant_subject_id` (`tenant_id`, `subject_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='FMS 辅助核算组合 DO';
+
+-- yudao-module-fms/yudao-module-fms-server/src/main/java/cn/iocoder/yudao/module/fms/dal/dataobject/config/FmsAuxiliaryItemDO.java
+DROP TABLE IF EXISTS `fms_auxiliary_item`;
+CREATE TABLE `fms_auxiliary_item` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(64) NULL COMMENT '编码',
+  `name` varchar(255) NULL COMMENT '名称',
+  `auxiliary_type_id` bigint NULL COMMENT '辅助核算类别编号',
+  `status` int NULL COMMENT '状态',
+  `account_set_id` bigint NULL COMMENT '账套编号',
+  `remark` varchar(500) NULL COMMENT '备注',
+  `specification` varchar(255) NULL COMMENT '规格（存货）',
+  `unit` varchar(255) NULL COMMENT '单位（存货）',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_account_set_id` (`tenant_id`, `account_set_id`) USING BTREE,
+  KEY `idx_tenant_auxiliary_type_id` (`tenant_id`, `auxiliary_type_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='FMS 辅助核算项目 DO';
+
+-- yudao-module-fms/yudao-module-fms-server/src/main/java/cn/iocoder/yudao/module/fms/dal/dataobject/config/FmsAuxiliaryTypeDO.java
+DROP TABLE IF EXISTS `fms_auxiliary_type`;
+CREATE TABLE `fms_auxiliary_type` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `name` varchar(255) NULL COMMENT '辅助核算名称',
+  `system_preset` bit(1) NULL COMMENT '是否系统预置',
+  `account_set_id` bigint NULL COMMENT '账套编号',
+  `type` int NULL COMMENT '类型',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_account_set_id` (`tenant_id`, `account_set_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='FMS 辅助核算类别 DO';
+
+-- yudao-module-fms/yudao-module-fms-server/src/main/java/cn/iocoder/yudao/module/fms/dal/dataobject/report/balance/FmsBalanceSheetConfigDO.java
+DROP TABLE IF EXISTS `fms_balance_sheet_config`;
+CREATE TABLE `fms_balance_sheet_config` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `name` varchar(255) NULL COMMENT '配置名称',
+  `row_no` int NULL COMMENT '行次',
+  `formula` varchar(255) NULL COMMENT '公式',
+  `remark` longtext NULL COMMENT '备注',
+  `editable` bit(1) NULL COMMENT '是否可编辑',
+  `sort` int NULL COMMENT '显示顺序',
+  `account_set_id` bigint NULL COMMENT '账套编号',
+  `level` int NULL COMMENT '层级',
+  `row_id` int NULL COMMENT '行编号',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_account_set_id` (`tenant_id`, `account_set_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='FMS 资产负债表配置 DO';
+
+-- yudao-module-fms/yudao-module-fms-server/src/main/java/cn/iocoder/yudao/module/fms/dal/dataobject/report/balance/FmsBalanceSheetReportDO.java
+DROP TABLE IF EXISTS `fms_balance_sheet_report`;
+CREATE TABLE `fms_balance_sheet_report` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `from_period` int NULL COMMENT '开始会计期间，格式为 yyyyMM',
+  `to_period` int NULL COMMENT '结束会计期间，格式为 yyyyMM',
+  `type` int NULL COMMENT '报表期间类型',
+  `level` int NULL COMMENT '层级快照',
+  `name` varchar(255) NULL COMMENT '配置名称快照',
+  `row_no` int NULL COMMENT '行次快照',
+  `formula` varchar(255) NULL COMMENT '公式快照',
+  `remark` longtext NULL COMMENT '备注快照',
+  `editable` bit(1) NULL COMMENT '是否可编辑快照',
+  `sort` int NULL COMMENT '显示顺序快照',
+  `opening_amount` decimal(24,8) NULL COMMENT '期初金额',
+  `closing_amount` decimal(24,8) NULL COMMENT '期末金额',
+  `account_set_id` bigint NULL COMMENT '账套编号',
+  `settled` bit(1) NULL COMMENT '是否已结账',
+  `row_id` int NULL COMMENT '行编号快照',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_account_set_id` (`tenant_id`, `account_set_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='FMS 资产负债表数据 DO';
+
+-- yudao-module-fms/yudao-module-fms-server/src/main/java/cn/iocoder/yudao/module/fms/dal/dataobject/report/cashflow/FmsCashFlowExtendConfigDO.java
+DROP TABLE IF EXISTS `fms_cash_flow_extend_config`;
+CREATE TABLE `fms_cash_flow_extend_config` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `name` varchar(255) NULL COMMENT '配置名称',
+  `row_no` int NULL COMMENT '行次',
+  `formula` varchar(255) NULL COMMENT '公式',
+  `remark` longtext NULL COMMENT '备注',
+  `category` int NULL COMMENT '表格标识',
+  `type` int NULL COMMENT '公式类型',
+  `current_amount` decimal(24,8) NULL COMMENT '本期金额',
+  `year_amount` decimal(24,8) NULL COMMENT '本年累计金额',
+  `editable` bit(1) NULL COMMENT '是否可编辑',
+  `account_set_id` bigint NULL COMMENT '账套编号',
+  `sort` int NULL COMMENT '显示顺序',
+  `level` int NULL COMMENT '层级',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_account_set_id` (`tenant_id`, `account_set_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='FMS 现金流量表扩展配置 DO';
+
+-- yudao-module-fms/yudao-module-fms-server/src/main/java/cn/iocoder/yudao/module/fms/dal/dataobject/report/cashflow/FmsCashFlowExtendDataDO.java
+DROP TABLE IF EXISTS `fms_cash_flow_extend_data`;
+CREATE TABLE `fms_cash_flow_extend_data` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `name` varchar(255) NULL COMMENT '配置名称',
+  `row_no` int NULL COMMENT '行次',
+  `formula` varchar(255) NULL COMMENT '公式',
+  `remark` longtext NULL COMMENT '备注',
+  `category` int NULL COMMENT '现金流量表分类',
+  `current_amount` decimal(24,8) NULL COMMENT '本期金额',
+  `year_amount` decimal(24,8) NULL COMMENT '本年累计金额',
+  `from_period` int NULL COMMENT '开始会计期间，格式为 yyyyMM',
+  `editable` bit(1) NULL COMMENT '是否可编辑',
+  `account_set_id` bigint NULL COMMENT '账套编号',
+  `sort` int NULL COMMENT '显示顺序',
+  `to_period` int NULL COMMENT '结束会计期间，格式为 yyyyMM',
+  `type` int NULL COMMENT '报表期间类型',
+  `level` int NULL COMMENT '层级',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_account_set_id` (`tenant_id`, `account_set_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='FMS 现金流量表扩展数据 DO';
+
+-- yudao-module-fms/yudao-module-fms-server/src/main/java/cn/iocoder/yudao/module/fms/dal/dataobject/report/cashflow/FmsCashFlowStatementConfigDO.java
+DROP TABLE IF EXISTS `fms_cash_flow_statement_config`;
+CREATE TABLE `fms_cash_flow_statement_config` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `name` varchar(255) NULL COMMENT '配置名称',
+  `row_no` int NULL COMMENT '行次',
+  `formula` varchar(255) NULL COMMENT '公式',
+  `remark` longtext NULL COMMENT '备注',
+  `editable` bit(1) NULL COMMENT '是否可编辑',
+  `sort` int NULL COMMENT '显示顺序',
+  `category` int NULL COMMENT '现金流量表分类',
+  `account_set_id` bigint NULL COMMENT '账套编号',
+  `level` int NULL COMMENT '层级',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_account_set_id` (`tenant_id`, `account_set_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='FMS 现金流量表配置 DO';
+
+-- yudao-module-fms/yudao-module-fms-server/src/main/java/cn/iocoder/yudao/module/fms/dal/dataobject/report/cashflow/FmsCashFlowStatementReportDO.java
+DROP TABLE IF EXISTS `fms_cash_flow_statement_report`;
+CREATE TABLE `fms_cash_flow_statement_report` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `from_period` int NULL COMMENT '开始会计期间，格式为 yyyyMM',
+  `name` varchar(255) NULL COMMENT '配置名称',
+  `row_no` int NULL COMMENT '行次',
+  `formula` varchar(255) NULL COMMENT '公式',
+  `remark` longtext NULL COMMENT '备注',
+  `editable` bit(1) NULL COMMENT '是否可编辑',
+  `current_amount` decimal(24,8) NULL COMMENT '本期金额',
+  `year_amount` decimal(24,8) NULL COMMENT '本年累计金额',
+  `sort` int NULL COMMENT '显示顺序',
+  `category` int NULL COMMENT '现金流量表分类',
+  `account_set_id` bigint NULL COMMENT '账套编号',
+  `to_period` int NULL COMMENT '结束会计期间，格式为 yyyyMM',
+  `type` int NULL COMMENT '报表期间类型',
+  `level` int NULL COMMENT '层级',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_account_set_id` (`tenant_id`, `account_set_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='FMS 现金流量表数据 DO';
+
+-- yudao-module-fms/yudao-module-fms-server/src/main/java/cn/iocoder/yudao/module/fms/dal/dataobject/closing/FmsClosingSchemeDO.java
+DROP TABLE IF EXISTS `fms_closing`;
+CREATE TABLE `fms_closing` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `name` varchar(255) NULL COMMENT '结账名称',
+  `period_end` bit(1) NULL COMMENT '是否期末结转',
+  `subject_id` bigint NULL COMMENT '科目编号',
+  `formula_rule` int NULL COMMENT '取数规则',
+  `time_type` int NULL COMMENT '取数时间类型',
+  `voucher_word_id` bigint NULL COMMENT '凭证字编号',
+  `digest` varchar(255) NULL COMMENT '凭证摘要',
+  `voucher_type` int NULL COMMENT '结转凭证类型',
+  `prior_year_adjustment_subject_id` bigint NULL COMMENT '“以前年度损益调整”科目',
+  `adjustment_closing_subject_id` bigint NULL COMMENT '“以前年度损益调整”科目的结转科目',
+  `other_closing_subject_id` bigint NULL COMMENT '其他损益科目的结转科目',
+  `reverse_balance` bit(1) NULL COMMENT '是否按余额反向结转',
+  `type` int NULL COMMENT '类型',
+  `account_set_id` bigint NULL COMMENT '账套编号',
+  `closing_day` int NULL COMMENT '结转损益日期，最大31，超过31默认最后一天',
+  `subject_rules` json NULL COMMENT '结转科目规则数组',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_account_set_id` (`tenant_id`, `account_set_id`) USING BTREE,
+  KEY `idx_tenant_voucher_word_id` (`tenant_id`, `voucher_word_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='FMS 结账方案 DO';
+
+-- yudao-module-fms/yudao-module-fms-server/src/main/java/cn/iocoder/yudao/module/fms/dal/dataobject/closing/FmsClosingPeriodDO.java
+DROP TABLE IF EXISTS `fms_closing_period`;
+CREATE TABLE `fms_closing_period` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `closing_time` datetime NULL COMMENT '结账时间',
+  `account_set_id` bigint NULL COMMENT '账套编号',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_account_set_id` (`tenant_id`, `account_set_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='FMS 结账期间 DO';
+
+-- yudao-module-fms/yudao-module-fms-server/src/main/java/cn/iocoder/yudao/module/fms/dal/dataobject/closing/FmsClosingTemplateDO.java
+DROP TABLE IF EXISTS `fms_closing_template`;
+CREATE TABLE `fms_closing_template` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `account_set_id` bigint NULL COMMENT '账套编号',
+  `preset_code` varchar(255) NULL COMMENT '系统预置编码',
+  `name` varchar(255) NULL COMMENT '模板名称',
+  `category` int NULL COMMENT '模板分类',
+  `period_end` bit(1) NULL COMMENT '是否期末结转',
+  `subject_id` bigint NULL COMMENT '来源科目编号',
+  `formula_rule` int NULL COMMENT '取数规则',
+  `time_type` int NULL COMMENT '取数时间类型',
+  `subject_rules` json NULL COMMENT '结转科目规则数组',
+  `sort` int NULL COMMENT '显示顺序',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_account_set_id` (`tenant_id`, `account_set_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='FMS 结账模板 DO';
+
+-- yudao-module-fms/yudao-module-fms-server/src/main/java/cn/iocoder/yudao/module/fms/dal/dataobject/closing/FmsClosingVoucherDO.java
+DROP TABLE IF EXISTS `fms_closing_voucher`;
+CREATE TABLE `fms_closing_voucher` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `closing_id` bigint NULL COMMENT '结账方案编号',
+  `voucher_id` bigint NULL COMMENT '凭证编号',
+  `voucher_time` datetime NULL COMMENT '凭证日期',
+  `amount` decimal(24,8) NULL COMMENT '结转金额',
+  `closed` bit(1) NULL COMMENT '是否已结账',
+  `account_set_id` bigint NULL COMMENT '账套编号',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_closing_id` (`tenant_id`, `closing_id`) USING BTREE,
+  KEY `idx_tenant_account_set_id` (`tenant_id`, `account_set_id`) USING BTREE,
+  KEY `idx_tenant_voucher_id` (`tenant_id`, `voucher_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='FMS 结账凭证 DO';
+
+-- yudao-module-fms/yudao-module-fms-server/src/main/java/cn/iocoder/yudao/module/fms/dal/dataobject/config/FmsCurrencyDO.java
+DROP TABLE IF EXISTS `fms_currency`;
+CREATE TABLE `fms_currency` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(64) NULL COMMENT '编码',
+  `name` varchar(255) NULL COMMENT '币种名称',
+  `exchange_rate` decimal(18,6) NULL COMMENT '汇率',
+  `standard` bit(1) NULL COMMENT '是否本位币',
+  `account_set_id` bigint NULL COMMENT '账套编号',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_account_set_id` (`tenant_id`, `account_set_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='FMS 币别 DO';
+
+-- yudao-module-fms/yudao-module-fms-server/src/main/java/cn/iocoder/yudao/module/fms/dal/dataobject/config/FmsDigestDO.java
+DROP TABLE IF EXISTS `fms_digest`;
+CREATE TABLE `fms_digest` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `content` varchar(500) NULL COMMENT '摘要内容',
+  `account_set_id` bigint NULL COMMENT '账套编号',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_account_set_id` (`tenant_id`, `account_set_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='FMS 常用摘要 DO';
+
+-- yudao-module-fms/yudao-module-fms-server/src/main/java/cn/iocoder/yudao/module/fms/dal/dataobject/config/FmsFinanceIndicatorDO.java
+DROP TABLE IF EXISTS `fms_finance_indicator`;
+CREATE TABLE `fms_finance_indicator` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `account_set_id` bigint NULL COMMENT '账套编号',
+  `name` varchar(100) NULL COMMENT '指标名称',
+  `code` varchar(64) NULL COMMENT '指标编码',
+  `type` int NULL COMMENT '取数报表类型',
+  `formula` varchar(2000) NULL COMMENT '指标公式，支持报表行次公式或科目公式 JSON',
+  `sort` int NULL COMMENT '展示顺序',
+  `status` int NULL COMMENT '状态',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_account_set_id` (`tenant_id`, `account_set_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='FMS 首页财务指标 DO';
+
+-- yudao-module-fms/yudao-module-fms-server/src/main/java/cn/iocoder/yudao/module/fms/dal/dataobject/config/FmsFinanceParameterDO.java
+DROP TABLE IF EXISTS `fms_finance_parameter`;
+CREATE TABLE `fms_finance_parameter` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `account_set_id` bigint NULL COMMENT '账套编号',
+  `level` int NULL COMMENT '科目层级',
+  `subject_code_rule` varchar(64) NULL COMMENT '科目编码规则',
+  `ledger_balance_mode` int NULL COMMENT '账簿余额方向模式',
+  `deficit_check` bit(1) NULL COMMENT '是否检查现金及银行存款科目赤字',
+  `voucher_review_required` bit(1) NULL COMMENT '结账前是否要求凭证审核',
+  `asset_period_locked` bit(1) NULL COMMENT '生成折旧凭证后是否锁定以前期间资产卡片',
+  `taxpayer_name` varchar(255) NULL COMMENT '纳税人名称',
+  `taxpayer_number` varchar(255) NULL COMMENT '纳税人识别号',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_account_set_id` (`tenant_id`, `account_set_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='FMS 财务参数 DO';
+
+-- yudao-module-fms/yudao-module-fms-server/src/main/java/cn/iocoder/yudao/module/fms/dal/dataobject/report/income/FmsIncomeStatementConfigDO.java
+DROP TABLE IF EXISTS `fms_income_statement_config`;
+CREATE TABLE `fms_income_statement_config` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `name` varchar(255) NULL COMMENT '配置名称',
+  `row_no` int NULL COMMENT '行次',
+  `formula` varchar(255) NULL COMMENT '公式',
+  `sort` int NULL COMMENT '显示顺序',
+  `editable` bit(1) NULL COMMENT '是否可编辑',
+  `account_set_id` bigint NULL COMMENT '账套编号',
+  `level` int NULL COMMENT '层级',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_account_set_id` (`tenant_id`, `account_set_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='FMS 利润表配置 DO';
+
+-- yudao-module-fms/yudao-module-fms-server/src/main/java/cn/iocoder/yudao/module/fms/dal/dataobject/report/income/FmsIncomeStatementReportDO.java
+DROP TABLE IF EXISTS `fms_income_statement_report`;
+CREATE TABLE `fms_income_statement_report` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `type` int NULL COMMENT '报表期间类型',
+  `from_period` int NULL COMMENT '开始会计期间，格式为 yyyyMM',
+  `to_period` int NULL COMMENT '结束会计期间，格式为 yyyyMM',
+  `name` varchar(255) NULL COMMENT '配置名称',
+  `row_no` int NULL COMMENT '行次',
+  `formula` varchar(255) NULL COMMENT '公式',
+  `sort` int NULL COMMENT '显示顺序',
+  `editable` bit(1) NULL COMMENT '是否可编辑',
+  `current_amount` decimal(24,8) NULL COMMENT '本期金额',
+  `year_amount` decimal(24,8) NULL COMMENT '本年累计金额',
+  `account_set_id` bigint NULL COMMENT '账套编号',
+  `level` int NULL COMMENT '层级',
+  `settled` bit(1) NULL COMMENT '是否已结账',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_account_set_id` (`tenant_id`, `account_set_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='FMS 利润表数据 DO';
+
+-- yudao-module-fms/yudao-module-fms-server/src/main/java/cn/iocoder/yudao/module/fms/dal/dataobject/config/FmsInitialBalanceDO.java
+DROP TABLE IF EXISTS `fms_initial_balance`;
+CREATE TABLE `fms_initial_balance` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `subject_id` bigint NULL COMMENT '科目编号',
+  `auxiliary_accounting` bit(1) NULL COMMENT '是否启用辅助核算',
+  `opening_amount` decimal(24,8) NULL COMMENT '期初金额',
+  `opening_quantity` decimal(24,8) NULL COMMENT '期初数量',
+  `year_debit_amount` decimal(24,8) NULL COMMENT '本年累计借方金额',
+  `year_debit_quantity` decimal(24,8) NULL COMMENT '本年累计借方数量',
+  `year_credit_amount` decimal(24,8) NULL COMMENT '本年累计贷方金额',
+  `year_credit_quantity` decimal(24,8) NULL COMMENT '本年累计贷方数量',
+  `year_opening_amount` decimal(24,8) NULL COMMENT '年初金额',
+  `year_opening_quantity` decimal(24,8) NULL COMMENT '年初数量',
+  `profit_loss_amount` decimal(24,8) NULL COMMENT '实际损益发生额',
+  `profit_loss_quantity` decimal(24,8) NULL COMMENT '实际损益发生数量',
+  `account_set_id` bigint NULL COMMENT '账套编号',
+  `assist_balances` json NULL COMMENT '辅助核算余额数组',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_account_set_id` (`tenant_id`, `account_set_id`) USING BTREE,
+  KEY `idx_tenant_subject_id` (`tenant_id`, `subject_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='FMS 科目期初余额 DO';
+
+-- yudao-module-fms/yudao-module-fms-server/src/main/java/cn/iocoder/yudao/module/fms/dal/dataobject/report/FmsReportTemplateDO.java
+DROP TABLE IF EXISTS `fms_report_template`;
+CREATE TABLE `fms_report_template` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `name` varchar(255) NULL COMMENT '配置名称',
+  `row_no` int NULL COMMENT '行次',
+  `formula` varchar(255) NULL COMMENT '公式',
+  `remark` longtext NULL COMMENT '备注',
+  `editable` bit(1) NULL COMMENT '是否可编辑',
+  `sort` int NULL COMMENT '显示顺序',
+  `row_id` int NULL COMMENT '行编号',
+  `type` int NULL COMMENT '类型',
+  `category` int NULL COMMENT '现金流量表分类',
+  `level` int NULL COMMENT '层级',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='FMS 报表模板 DO';
+
+-- yudao-module-fms/yudao-module-fms-server/src/main/java/cn/iocoder/yudao/module/fms/dal/dataobject/config/FmsSubjectDO.java
+DROP TABLE IF EXISTS `fms_subject`;
+CREATE TABLE `fms_subject` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(64) NULL COMMENT '科目编码',
+  `name` varchar(255) NULL COMMENT '科目名称',
+  `parent_id` bigint NULL COMMENT '上级科目编号',
+  `type` int NULL COMMENT '科目类型',
+  `category` int NULL COMMENT '科目类别',
+  `balance_direction` int NULL COMMENT '余额方向',
+  `quantity_unit` varchar(255) NULL COMMENT '数量核算 计量单位',
+  `cash` bit(1) NULL COMMENT '是否现金科目',
+  `status` int NULL COMMENT '状态',
+  `level` int NULL COMMENT '科目层级',
+  `quantity_accounting` bit(1) NULL COMMENT '是否启用数量核算',
+  `account_set_id` bigint NULL COMMENT '账套编号',
+  `auxiliary_type_ids` json NULL COMMENT '辅助核算类别编号数组',
+  `currency_ids` json NULL COMMENT '核算币种编号数组',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_account_set_id` (`tenant_id`, `account_set_id`) USING BTREE,
+  KEY `idx_tenant_parent_id` (`tenant_id`, `parent_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='FMS 会计科目 DO';
+
+-- yudao-module-fms/yudao-module-fms-server/src/main/java/cn/iocoder/yudao/module/fms/dal/dataobject/config/FmsSubjectTemplateDO.java
+DROP TABLE IF EXISTS `fms_subject_template`;
+CREATE TABLE `fms_subject_template` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `code` varchar(255) NULL COMMENT '科目编码',
+  `name` varchar(255) NULL COMMENT '科目名称',
+  `parent_id` bigint NULL COMMENT '上级科目编号',
+  `type` int NULL COMMENT '科目类型',
+  `category` int NULL COMMENT '科目类别',
+  `balance_direction` int NULL COMMENT '余额方向',
+  `quantity_unit` varchar(255) NULL COMMENT '数量核算 计量单位',
+  `cash` bit(1) NULL COMMENT '是否现金科目',
+  `status` int NULL COMMENT '状态',
+  `level` int NULL COMMENT '科目层级',
+  `quantity_accounting` bit(1) NULL COMMENT '是否启用数量核算',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='FMS 科目模板 DO';
+
+-- yudao-module-fms/yudao-module-fms-server/src/main/java/cn/iocoder/yudao/module/fms/dal/dataobject/voucher/FmsVoucherDO.java
+DROP TABLE IF EXISTS `fms_voucher`;
+CREATE TABLE `fms_voucher` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `voucher_word_id` bigint NULL COMMENT '凭证字编号',
+  `voucher_number` int NULL COMMENT '凭证号',
+  `voucher_time` datetime NULL COMMENT '凭证日期',
+  `attachment_urls` json NULL COMMENT '附件地址',
+  `attachment_count` int NULL COMMENT '附单据张数',
+  `debit_amount` decimal(24,8) NULL COMMENT '借方金额',
+  `credit_amount` decimal(24,8) NULL COMMENT '贷方金额',
+  `total` decimal(24,8) NULL COMMENT '合计金额',
+  `status` int NULL COMMENT '状态',
+  `reviewer_user_id` bigint NULL COMMENT '审核人后台用户编号',
+  `account_set_id` bigint NULL COMMENT '账套编号',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_voucher_word_id` (`tenant_id`, `voucher_word_id`) USING BTREE,
+  KEY `idx_tenant_account_set_id` (`tenant_id`, `account_set_id`) USING BTREE,
+  KEY `idx_tenant_reviewer_user_id` (`tenant_id`, `reviewer_user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='FMS 凭证 DO';
+
+-- yudao-module-fms/yudao-module-fms-server/src/main/java/cn/iocoder/yudao/module/fms/dal/dataobject/voucher/FmsVoucherEntryDO.java
+DROP TABLE IF EXISTS `fms_voucher_entry`;
+CREATE TABLE `fms_voucher_entry` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `digest` varchar(500) NULL COMMENT '摘要内容',
+  `subject_name` varchar(255) NULL COMMENT '科目名称快照',
+  `quantity` decimal(18,4) NULL COMMENT '数量',
+  `debit_amount` decimal(18,2) NULL COMMENT '借方金额',
+  `credit_amount` decimal(18,2) NULL COMMENT '贷方金额',
+  `voucher_id` bigint NULL COMMENT '凭证编号',
+  `subject_code` varchar(255) NULL COMMENT '科目编码快照',
+  `sort` int NULL COMMENT '显示顺序',
+  `subject_id` bigint NULL COMMENT '科目编号',
+  `account_set_id` bigint NULL COMMENT '账套编号',
+  `unit_price` decimal(18,6) NULL COMMENT '单价',
+  `assist_combination_id` bigint NULL COMMENT '辅助核算组合编号',
+  `auxiliaries` json NULL COMMENT '辅助核算项目数组',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_subject_id` (`tenant_id`, `subject_id`) USING BTREE,
+  KEY `idx_tenant_account_set_id` (`tenant_id`, `account_set_id`) USING BTREE,
+  KEY `idx_tenant_voucher_id` (`tenant_id`, `voucher_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='FMS 凭证分录 DO';
+
+-- yudao-module-fms/yudao-module-fms-server/src/main/java/cn/iocoder/yudao/module/fms/dal/dataobject/config/FmsVoucherTemplateDO.java
+DROP TABLE IF EXISTS `fms_voucher_template`;
+CREATE TABLE `fms_voucher_template` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `name` varchar(255) NULL COMMENT '凭证模板名称',
+  `category_id` bigint NULL COMMENT '凭证模板分类编号',
+  `entries` json NULL COMMENT '凭证模板分录数组',
+  `account_set_id` bigint NULL COMMENT '账套编号',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_category_id` (`tenant_id`, `category_id`) USING BTREE,
+  KEY `idx_tenant_account_set_id` (`tenant_id`, `account_set_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='FMS 凭证模板 DO';
+
+-- yudao-module-fms/yudao-module-fms-server/src/main/java/cn/iocoder/yudao/module/fms/dal/dataobject/config/FmsVoucherTemplateCategoryDO.java
+DROP TABLE IF EXISTS `fms_voucher_template_category`;
+CREATE TABLE `fms_voucher_template_category` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `name` varchar(255) NULL COMMENT '凭证模板分类名称',
+  `account_set_id` bigint NULL COMMENT '账套编号',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_account_set_id` (`tenant_id`, `account_set_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='FMS 凭证模板分类 DO';
+
+-- yudao-module-fms/yudao-module-fms-server/src/main/java/cn/iocoder/yudao/module/fms/dal/dataobject/config/FmsVoucherWordDO.java
+DROP TABLE IF EXISTS `fms_voucher_word`;
+CREATE TABLE `fms_voucher_word` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `name` varchar(255) NULL COMMENT '凭证字',
+  `print_title` varchar(255) NULL COMMENT '打印标题',
+  `default_status` bit(1) NULL COMMENT '是否默认凭证字',
+  `sort` int NULL COMMENT '显示顺序',
+  `account_set_id` bigint NULL COMMENT '账套编号',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_account_set_id` (`tenant_id`, `account_set_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='FMS 凭证字 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/attendance/record/HrmAttendanceClockDO.java
+DROP TABLE IF EXISTS `hrm_attendance_clock`;
+CREATE TABLE `hrm_attendance_clock` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '打卡记录编号',
+  `employee_id` bigint NULL COMMENT '员工编号',
+  `clock_time` datetime NULL COMMENT '打卡时间',
+  `type` int NULL COMMENT '打卡类型',
+  `attendance_time` datetime NULL COMMENT '应打卡时间',
+  `source_type` int NULL COMMENT '打卡来源',
+  `status` int NULL COMMENT '打卡状态',
+  `stage` int NULL COMMENT '打卡阶段',
+  `address` varchar(255) NULL COMMENT '打卡地址',
+  `longitude` decimal(24,8) NULL COMMENT '经度',
+  `latitude` decimal(24,8) NULL COMMENT '纬度',
+  `ssid` varchar(50) NULL COMMENT 'WiFi 名称',
+  `mac` varchar(50) NULL COMMENT 'WiFi MAC 地址',
+  `remark` varchar(255) NULL COMMENT '备注',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_employee_id` (`tenant_id`, `employee_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 考勤打卡记录 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/attendance/config/HrmAttendanceGroupDO.java
+DROP TABLE IF EXISTS `hrm_attendance_group`;
+CREATE TABLE `hrm_attendance_group` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '考勤组编号',
+  `name` varchar(50) NULL COMMENT '考勤组名称',
+  `dept_ids` text NULL COMMENT '适用部门编号',
+  `employee_ids` text NULL COMMENT '适用员工编号',
+  `open_wifi_card` bit(1) NULL COMMENT '是否启用 WiFi 打卡',
+  `open_point_card` bit(1) NULL COMMENT '是否启用定位打卡',
+  `shifts` json NULL COMMENT '班次配置',
+  `rest` bit(1) NULL COMMENT '是否法定节假日休息',
+  `special_dates` json NULL COMMENT '特殊日期设置数组',
+  `points` json NULL COMMENT '打卡地点配置',
+  `wifis` json NULL COMMENT 'WiFi 打卡配置',
+  `deduct_rule` json NULL COMMENT '扣款规则',
+  `default_status` bit(1) NULL COMMENT '是否默认考勤组',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 考勤组 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/attendance/config/HrmAttendanceHolidayDO.java
+DROP TABLE IF EXISTS `hrm_attendance_holiday`;
+CREATE TABLE `hrm_attendance_holiday` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '节假日编号',
+  `date` datetime NULL COMMENT '日期',
+  `type` int NULL COMMENT '日期类型',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 考勤节假日 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/attendance/record/HrmAttendanceLeaveDO.java
+DROP TABLE IF EXISTS `hrm_attendance_leave`;
+CREATE TABLE `hrm_attendance_leave` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '请假记录编号',
+  `employee_id` bigint NULL COMMENT '员工编号',
+  `type` varchar(64) NULL COMMENT '请假类型',
+  `start_time` datetime NULL COMMENT '请假开始时间',
+  `end_time` datetime NULL COMMENT '请假结束时间',
+  `day` decimal(10,2) NULL COMMENT '请假时长',
+  `reason` varchar(300) NULL COMMENT '请假理由',
+  `remark` varchar(500) NULL COMMENT '备注',
+  `approval_status` int NULL COMMENT '审批状态',
+  `process_instance_id` varchar(255) NULL COMMENT 'BPM 流程实例编号',
+  `approval_time` datetime NULL COMMENT '审批完成时间',
+  `approval_reason` longtext NULL COMMENT '审批或取消原因',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_employee_id` (`tenant_id`, `employee_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 考勤请假 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/config/HrmConfigDO.java
+DROP TABLE IF EXISTS `hrm_config`;
+CREATE TABLE `hrm_config` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `type` int NULL COMMENT '配置类型',
+  `value` varchar(255) NULL COMMENT '配置值',
+  `sort` int NULL COMMENT '显示顺序',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 通用业务配置 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/employee/info/HrmEmployeeDO.java
+DROP TABLE IF EXISTS `hrm_employee`;
+CREATE TABLE `hrm_employee` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '员工编号',
+  `name` varchar(255) NULL COMMENT '员工姓名',
+  `job_number` varchar(64) NULL COMMENT '工号',
+  `user_id` bigint NULL COMMENT '后台用户编号',
+  `mobile` varchar(255) NULL COMMENT '手机号码',
+  `country` varchar(64) NULL COMMENT '国家或地区',
+  `nation` varchar(64) NULL COMMENT '民族',
+  `id_type` int NULL COMMENT '证件类型',
+  `id_number` varchar(255) NULL COMMENT '证件号码',
+  `sex` int NULL COMMENT '性别',
+  `email` varchar(255) NULL COMMENT '邮箱',
+  `native_place` varchar(128) NULL COMMENT '籍贯',
+  `birthday` datetime NULL COMMENT '出生时间',
+  `age` int NULL COMMENT '年龄',
+  `address` varchar(255) NULL COMMENT '户籍地址',
+  `highest_education` int NULL COMMENT '最高学历',
+  `dept_id` bigint NULL COMMENT '部门编号',
+  `leader_employee_id` bigint NULL COMMENT '直属上级员工编号',
+  `entry_status` int NULL COMMENT '入职状态',
+  `status` int NULL COMMENT '员工状态',
+  `type` int NULL COMMENT '聘用形式',
+  `entry_time` datetime NULL COMMENT '入职时间',
+  `probation` int NULL COMMENT '试用期，单位：月',
+  `regular_time` datetime NULL COMMENT '转正时间',
+  `leave_time` datetime NULL COMMENT '离职时间',
+  `post_name` varchar(255) NULL COMMENT '职位名称',
+  `post_level` varchar(255) NULL COMMENT '岗位职级',
+  `work_city` varchar(64) NULL COMMENT '工作城市',
+  `work_address` varchar(255) NULL COMMENT '工作地址',
+  `work_detail_address` varchar(255) NULL COMMENT '工作详细地址',
+  `channel_id` bigint NULL COMMENT '招聘渠道编号',
+  `company_age_start_time` datetime NULL COMMENT '司龄开始时间',
+  `company_age` int NULL COMMENT '司龄，单位：年',
+  `candidate_id` bigint NULL COMMENT '招聘候选人编号',
+  `remark` varchar(500) NULL COMMENT '备注',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_dept_id` (`tenant_id`, `dept_id`) USING BTREE,
+  KEY `idx_tenant_leader_employee_id` (`tenant_id`, `leader_employee_id`) USING BTREE,
+  KEY `idx_tenant_channel_id` (`tenant_id`, `channel_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 员工档案 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/employee/experience/HrmEmployeeCertificateDO.java
+DROP TABLE IF EXISTS `hrm_employee_certificate`;
+CREATE TABLE `hrm_employee_certificate` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '证书编号',
+  `employee_id` bigint NULL COMMENT '员工编号',
+  `name` varchar(255) NULL COMMENT '证书名称',
+  `level` varchar(255) NULL COMMENT '证书级别',
+  `no` varchar(255) NULL COMMENT '证书编号',
+  `start_time` datetime NULL COMMENT '有效开始日期',
+  `end_time` datetime NULL COMMENT '有效结束日期',
+  `issuing_authority` varchar(255) NULL COMMENT '发证机构',
+  `issuing_time` datetime NULL COMMENT '发证日期',
+  `remark` varchar(500) NULL COMMENT '备注',
+  `sort` int NULL COMMENT '显示顺序',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_employee_id` (`tenant_id`, `employee_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 员工证书 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/employee/employment/HrmEmployeeChangeRecordDO.java
+DROP TABLE IF EXISTS `hrm_employee_change_record`;
+CREATE TABLE `hrm_employee_change_record` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '异动记录编号',
+  `employee_id` bigint NULL COMMENT '员工编号',
+  `type` int NULL COMMENT '异动类型',
+  `reason` int NULL COMMENT '异动原因',
+  `old_dept_id` bigint NULL COMMENT '原部门编号',
+  `new_dept_id` bigint NULL COMMENT '新部门编号',
+  `old_post_name` varchar(255) NULL COMMENT '原岗位',
+  `new_post_name` varchar(255) NULL COMMENT '新岗位',
+  `old_post_level` varchar(255) NULL COMMENT '原职级',
+  `new_post_level` varchar(255) NULL COMMENT '新职级',
+  `old_work_address` varchar(255) NULL COMMENT '原工作地点',
+  `new_work_address` varchar(255) NULL COMMENT '新工作地点',
+  `old_leader_employee_id` bigint NULL COMMENT '原直属上级员工编号',
+  `new_leader_employee_id` bigint NULL COMMENT '新直属上级员工编号',
+  `probation` int NULL COMMENT '试用期，单位：月',
+  `effect_time` datetime NULL COMMENT '生效日期',
+  `applied_time` datetime NULL COMMENT '实际生效时间',
+  `remark` varchar(500) NULL COMMENT '备注',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_employee_id` (`tenant_id`, `employee_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 员工异动记录 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/employee/info/HrmEmployeeContactDO.java
+DROP TABLE IF EXISTS `hrm_employee_contact`;
+CREATE TABLE `hrm_employee_contact` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '联系人编号',
+  `employee_id` bigint NULL COMMENT '员工编号',
+  `name` varchar(64) NULL COMMENT '联系人名称',
+  `relation` varchar(64) NULL COMMENT '与员工的关系',
+  `phone` varchar(40) NULL COMMENT '联系人电话',
+  `work_unit` varchar(128) NULL COMMENT '联系人工作单位',
+  `post_name` varchar(128) NULL COMMENT '联系人职务',
+  `address` varchar(255) NULL COMMENT '联系人地址',
+  `sort` int NULL COMMENT '显示顺序',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_employee_id` (`tenant_id`, `employee_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 员工联系人 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/employee/employment/HrmEmployeeContractDO.java
+DROP TABLE IF EXISTS `hrm_employee_contract`;
+CREATE TABLE `hrm_employee_contract` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '合同编号',
+  `employee_id` bigint NULL COMMENT '员工编号',
+  `no` varchar(128) NULL COMMENT '合同编号',
+  `type` int NULL COMMENT '合同类型',
+  `start_time` datetime NULL COMMENT '合同开始日期',
+  `end_time` datetime NULL COMMENT '合同结束日期',
+  `term` int NULL COMMENT '合同期限，单位：年',
+  `status` int NULL COMMENT '合同状态',
+  `sign_company` varchar(255) NULL COMMENT '签约公司',
+  `sign_time` datetime NULL COMMENT '合同签订日期',
+  `remark` varchar(500) NULL COMMENT '备注',
+  `expire_remind` bit(1) NULL COMMENT '是否到期提醒',
+  `sort` int NULL COMMENT '显示顺序',
+  `file_urls` text NULL COMMENT '附件地址数组',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_employee_id` (`tenant_id`, `employee_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 员工合同 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/employee/experience/HrmEmployeeEducationExperienceDO.java
+DROP TABLE IF EXISTS `hrm_employee_education_experience`;
+CREATE TABLE `hrm_employee_education_experience` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '教育经历编号',
+  `employee_id` bigint NULL COMMENT '员工编号',
+  `education` int NULL COMMENT '学历',
+  `graduate_school` varchar(255) NULL COMMENT '毕业院校',
+  `major` varchar(255) NULL COMMENT '专业',
+  `admission_time` datetime NULL COMMENT '入学日期',
+  `graduation_time` datetime NULL COMMENT '毕业日期',
+  `teaching_methods` int NULL COMMENT '教学方式',
+  `first_degree` bit(1) NULL COMMENT '是否第一学历',
+  `sort` int NULL COMMENT '显示顺序',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_employee_id` (`tenant_id`, `employee_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 员工教育经历 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/employee/info/HrmEmployeeFileDO.java
+DROP TABLE IF EXISTS `hrm_employee_file`;
+CREATE TABLE `hrm_employee_file` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '附件编号',
+  `employee_id` bigint NULL COMMENT '员工编号',
+  `type` int NULL COMMENT '附件类型',
+  `url` varchar(2048) NULL COMMENT '附件地址',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_employee_id` (`tenant_id`, `employee_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 员工材料附件 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/employee/info/HrmEmployeePersonalNoteDO.java
+DROP TABLE IF EXISTS `hrm_employee_personal_note`;
+CREATE TABLE `hrm_employee_personal_note` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT 'id',
+  `employee_id` bigint NULL COMMENT '所属员工编号',
+  `content` varchar(1024) NULL COMMENT '备忘内容',
+  `reminder_time` datetime NULL COMMENT '提醒时间',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_employee_id` (`tenant_id`, `employee_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 员工个人备忘 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/employee/employment/HrmEmployeeQuitInfoDO.java
+DROP TABLE IF EXISTS `hrm_employee_quit_info`;
+CREATE TABLE `hrm_employee_quit_info` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '离职信息编号',
+  `employee_id` bigint NULL COMMENT '员工编号',
+  `plan_quit_time` datetime NULL COMMENT '计划离职时间',
+  `apply_quit_time` datetime NULL COMMENT '申请离职时间',
+  `salary_settlement_time` datetime NULL COMMENT '薪资结算时间',
+  `type` int NULL COMMENT '离职类型',
+  `reason` int NULL COMMENT '离职原因',
+  `remark` varchar(500) NULL COMMENT '备注',
+  `old_employee_status` int NULL COMMENT '离职前员工状态',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_employee_id` (`tenant_id`, `employee_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 员工离职信息 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/employee/employment/HrmEmployeeSalaryCardDO.java
+DROP TABLE IF EXISTS `hrm_employee_salary_card`;
+CREATE TABLE `hrm_employee_salary_card` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT 'id',
+  `employee_id` bigint NULL COMMENT '员工编号',
+  `bank_card_number` varchar(64) NULL COMMENT '银行卡号',
+  `bank_area_id` int NULL COMMENT '开户地区编号',
+  `bank_name` varchar(64) NULL COMMENT '银行名称',
+  `bank_branch_name` varchar(128) NULL COMMENT '开户支行名称',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_employee_id` (`tenant_id`, `employee_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 员工工资卡 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/employee/experience/HrmEmployeeTrainingExperienceDO.java
+DROP TABLE IF EXISTS `hrm_employee_training_experience`;
+CREATE TABLE `hrm_employee_training_experience` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '培训经历编号',
+  `employee_id` bigint NULL COMMENT '员工编号',
+  `course` varchar(128) NULL COMMENT '培训课程',
+  `organization_name` varchar(128) NULL COMMENT '培训机构名称',
+  `start_time` datetime NULL COMMENT '培训开始日期',
+  `end_time` datetime NULL COMMENT '培训结束日期',
+  `duration` varchar(64) NULL COMMENT '培训时长',
+  `result` varchar(64) NULL COMMENT '培训成绩',
+  `certificate_name` varchar(128) NULL COMMENT '培训证书名称',
+  `remark` varchar(500) NULL COMMENT '备注',
+  `sort` int NULL COMMENT '显示顺序',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_employee_id` (`tenant_id`, `employee_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 员工培训经历 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/employee/experience/HrmEmployeeWorkExperienceDO.java
+DROP TABLE IF EXISTS `hrm_employee_work_experience`;
+CREATE TABLE `hrm_employee_work_experience` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '工作经历编号',
+  `employee_id` bigint NULL COMMENT '员工编号',
+  `work_unit` varchar(255) NULL COMMENT '工作单位',
+  `post_name` varchar(255) NULL COMMENT '职务',
+  `start_time` datetime NULL COMMENT '工作开始日期',
+  `end_time` datetime NULL COMMENT '工作结束日期',
+  `reason` varchar(1024) NULL COMMENT '离职原因',
+  `witness_name` varchar(255) NULL COMMENT '证明人',
+  `witness_phone` varchar(32) NULL COMMENT '证明人手机号',
+  `remark` varchar(500) NULL COMMENT '工作备注',
+  `sort` int NULL COMMENT '显示顺序',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_employee_id` (`tenant_id`, `employee_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 员工工作经历 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/insurance/employee/HrmInsuranceEmployeeInfoDO.java
+DROP TABLE IF EXISTS `hrm_insurance_employee_info`;
+CREATE TABLE `hrm_insurance_employee_info` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT 'id',
+  `employee_id` bigint NULL COMMENT '员工编号',
+  `first_social_security` bit(1) NULL COMMENT '是否首次参保',
+  `first_accumulation_fund` bit(1) NULL COMMENT '是否首次缴纳公积金',
+  `social_security_number` varchar(64) NULL COMMENT '社保账号',
+  `accumulation_fund_number` varchar(64) NULL COMMENT '公积金账号',
+  `social_security_start_month` datetime NULL COMMENT '社保起缴月份',
+  `scheme_id` bigint NULL COMMENT '社保方案编号',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_employee_id` (`tenant_id`, `employee_id`) USING BTREE,
+  KEY `idx_tenant_scheme_id` (`tenant_id`, `scheme_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 员工参保信息 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/insurance/monthrecord/HrmInsuranceMonthEmployeeRecordDO.java
+DROP TABLE IF EXISTS `hrm_insurance_month_employee_record`;
+CREATE TABLE `hrm_insurance_month_employee_record` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `month_record_id` bigint NULL COMMENT '月度社保表编号',
+  `employee_id` bigint NULL COMMENT '员工编号',
+  `scheme_id` bigint NULL COMMENT '社保方案编号',
+  `year` int NULL COMMENT '年份',
+  `month` int NULL COMMENT '月份',
+  `personal_insurance_amount` decimal(24,8) NULL COMMENT '个人社保金额',
+  `personal_provident_fund_amount` decimal(24,8) NULL COMMENT '个人公积金金额',
+  `corporate_insurance_amount` decimal(24,8) NULL COMMENT '公司社保金额',
+  `corporate_provident_fund_amount` decimal(24,8) NULL COMMENT '公司公积金金额',
+  `status` int NULL COMMENT '参保状态',
+  `projects` json NULL COMMENT '参保项目快照',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_scheme_id` (`tenant_id`, `scheme_id`) USING BTREE,
+  KEY `idx_tenant_month_record_id` (`tenant_id`, `month_record_id`) USING BTREE,
+  KEY `idx_tenant_employee_id` (`tenant_id`, `employee_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 员工月度社保记录 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/insurance/monthrecord/HrmInsuranceMonthRecordDO.java
+DROP TABLE IF EXISTS `hrm_insurance_month_record`;
+CREATE TABLE `hrm_insurance_month_record` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `title` varchar(255) NULL COMMENT '标题',
+  `year` int NULL COMMENT '年份',
+  `month` int NULL COMMENT '月份',
+  `insured_employee_count` int NULL COMMENT '参保人数',
+  `stopped_employee_count` int NULL COMMENT '停保人数',
+  `status` int NULL COMMENT '状态',
+  `personal_insurance_amount` decimal(24,8) NULL COMMENT '个人社保金额',
+  `personal_provident_fund_amount` decimal(24,8) NULL COMMENT '个人公积金金额',
+  `corporate_insurance_amount` decimal(24,8) NULL COMMENT '公司社保金额',
+  `corporate_provident_fund_amount` decimal(24,8) NULL COMMENT '公司公积金金额',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 月度社保表 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/insurance/config/HrmInsuranceSchemeDO.java
+DROP TABLE IF EXISTS `hrm_insurance_scheme`;
+CREATE TABLE `hrm_insurance_scheme` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `name` varchar(64) NULL COMMENT '方案名称',
+  `area_id` int NULL COMMENT '参保地区编号',
+  `household_type` varchar(64) NULL COMMENT '户籍类型',
+  `type` int NULL COMMENT '方案类型',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 社保方案 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/insurance/config/HrmInsuranceSchemeProjectDO.java
+DROP TABLE IF EXISTS `hrm_insurance_scheme_project`;
+CREATE TABLE `hrm_insurance_scheme_project` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `scheme_id` bigint NULL COMMENT '社保方案编号',
+  `type` int NULL COMMENT '项目类型',
+  `name` varchar(64) NULL COMMENT '项目名称',
+  `base_amount` decimal(12,2) NULL COMMENT '缴纳基数',
+  `corporate_rate` decimal(5,2) NULL COMMENT '公司缴纳比例',
+  `personal_rate` decimal(5,2) NULL COMMENT '个人缴纳比例',
+  `corporate_amount` decimal(12,2) NULL COMMENT '公司缴纳金额',
+  `personal_amount` decimal(12,2) NULL COMMENT '个人缴纳金额',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_scheme_id` (`tenant_id`, `scheme_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 社保方案项目 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/performance/assessment/HrmPerformanceAssessmentDO.java
+DROP TABLE IF EXISTS `hrm_performance_assessment`;
+CREATE TABLE `hrm_performance_assessment` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '员工绩效考核编号',
+  `plan_id` bigint NULL COMMENT '绩效计划编号',
+  `employee_id` bigint NULL COMMENT '员工编号',
+  `status` int NULL COMMENT '考核状态',
+  `process_status` int NULL COMMENT '流程处理状态',
+  `stage_type` int NULL COMMENT '当前业务阶段类型',
+  `stage_sort` int NULL COMMENT '当前阶段排序',
+  `score` decimal(24,8) NULL COMMENT '综合得分',
+  `result_level` longtext NULL COMMENT '结果等级',
+  `coefficient` decimal(24,8) NULL COMMENT '绩效系数',
+  `target_confirmation_result` int NULL COMMENT '目标确认结果',
+  `target_confirmation_comment` varchar(255) NULL COMMENT '目标确认意见',
+  `target_confirmation_time` datetime NULL COMMENT '目标确认时间',
+  `self_comment` varchar(255) NULL COMMENT '自评说明',
+  `reviewer_comment` varchar(255) NULL COMMENT '他评说明',
+  `result_comment` longtext NULL COMMENT '结果说明',
+  `result_confirmation_time` datetime NULL COMMENT '结果确认时间',
+  `result_audit_status` int NULL COMMENT '结果审核状态',
+  `result_audit_time` datetime NULL COMMENT '结果审核时间',
+  `result_audit_reason` longtext NULL COMMENT '结果审核意见',
+  `appeal_reason` longtext NULL COMMENT '申诉原因',
+  `appeal_file_urls` text NULL COMMENT '申诉附件地址列表',
+  `appeal_submit_time` datetime NULL COMMENT '申诉提交时间',
+  `appeal_status` int NULL COMMENT '申诉状态',
+  `appeal_time` datetime NULL COMMENT '申诉完成时间',
+  `appeal_comment` varchar(255) NULL COMMENT '申诉处理意见',
+  `archive_time` datetime NULL COMMENT '归档时间',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_employee_id` (`tenant_id`, `employee_id`) USING BTREE,
+  KEY `idx_tenant_plan_id` (`tenant_id`, `plan_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 员工绩效考核 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/performance/assessment/HrmPerformanceAssessmentActionRecordDO.java
+DROP TABLE IF EXISTS `hrm_performance_assessment_action_record`;
+CREATE TABLE `hrm_performance_assessment_action_record` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '动作记录编号',
+  `assessment_id` bigint NULL COMMENT '员工绩效考核编号',
+  `stage_id` bigint NULL COMMENT '员工绩效考核阶段编号',
+  `employee_id` bigint NULL COMMENT '操作员工编号',
+  `type` int NULL COMMENT '动作类型',
+  `title` varchar(255) NULL COMMENT '动作标题',
+  `content` longtext NULL COMMENT '动作内容',
+  `file_urls` json NULL COMMENT '附件地址列表',
+  `status` int NULL COMMENT '动作完成后的阶段状态',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_assessment_id` (`tenant_id`, `assessment_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 员工绩效考核动作记录 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/performance/assessment/HrmPerformanceAssessmentAppealRecordDO.java
+DROP TABLE IF EXISTS `hrm_performance_assessment_appeal_record`;
+CREATE TABLE `hrm_performance_assessment_appeal_record` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '申诉记录编号',
+  `assessment_id` bigint NULL COMMENT '员工绩效考核编号',
+  `stage_id` bigint NULL COMMENT '员工绩效考核阶段编号',
+  `status` int NULL COMMENT '处理状态',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_assessment_id` (`tenant_id`, `assessment_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 员工绩效考核申诉记录 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/performance/assessment/HrmPerformanceAssessmentDimensionDO.java
+DROP TABLE IF EXISTS `hrm_performance_assessment_dimension`;
+CREATE TABLE `hrm_performance_assessment_dimension` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '考核维度编号',
+  `assessment_id` bigint NULL COMMENT '员工绩效考核编号',
+  `name` varchar(255) NULL COMMENT '维度名称',
+  `quota_type` int NULL COMMENT '指标类型',
+  `weight` decimal(24,8) NULL COMMENT '维度权重',
+  `remark` longtext NULL COMMENT '备注',
+  `allow_edit` bit(1) NULL COMMENT '是否允许员工编辑指标',
+  `sort` int NULL COMMENT '排序',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_assessment_id` (`tenant_id`, `assessment_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 员工绩效考核维度 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/performance/assessment/HrmPerformanceAssessmentQuotaDO.java
+DROP TABLE IF EXISTS `hrm_performance_assessment_quota`;
+CREATE TABLE `hrm_performance_assessment_quota` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '考核指标编号',
+  `assessment_id` bigint NULL COMMENT '员工绩效考核编号',
+  `dimension_id` bigint NULL COMMENT '考核维度编号',
+  `preset` bit(1) NULL COMMENT '是否预置指标',
+  `name` varchar(255) NULL COMMENT '指标名称',
+  `description` longtext NULL COMMENT '指标说明',
+  `standard` varchar(255) NULL COMMENT '评分标准',
+  `weight` decimal(24,8) NULL COMMENT '指标权重',
+  `score_type` int NULL COMMENT '评分类型',
+  `target_value` varchar(255) NULL COMMENT '目标值',
+  `actual_value` varchar(255) NULL COMMENT '实际值',
+  `self_score` decimal(24,8) NULL COMMENT '自评汇总分',
+  `reviewer_score` decimal(24,8) NULL COMMENT '他评汇总分',
+  `final_score` decimal(24,8) NULL COMMENT '最终指标得分',
+  `sort` int NULL COMMENT '排序',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_assessment_id` (`tenant_id`, `assessment_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 员工绩效考核指标 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/performance/assessment/HrmPerformanceAssessmentQuotaScoreDO.java
+DROP TABLE IF EXISTS `hrm_performance_assessment_quota_score`;
+CREATE TABLE `hrm_performance_assessment_quota_score` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '考核指标评分编号',
+  `assessment_stage_id` bigint NULL COMMENT '员工绩效考核阶段编号',
+  `assessment_quota_id` bigint NULL COMMENT '员工绩效考核指标编号',
+  `score` decimal(24,8) NULL COMMENT '指标得分',
+  `comment` varchar(255) NULL COMMENT '指标评语',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_assessment_stage_id` (`tenant_id`, `assessment_stage_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 员工绩效考核指标评分 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/performance/assessment/HrmPerformanceAssessmentStageDO.java
+DROP TABLE IF EXISTS `hrm_performance_assessment_stage`;
+CREATE TABLE `hrm_performance_assessment_stage` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '考核阶段编号',
+  `assessment_id` bigint NULL COMMENT '员工绩效考核编号',
+  `type` int NULL COMMENT '业务阶段类型',
+  `name` varchar(255) NULL COMMENT '阶段名称',
+  `handler_employee_id` bigint NULL COMMENT '实际处理员工编号',
+  `rater_type` int NULL COMMENT '评分人类型',
+  `weight` decimal(24,8) NULL COMMENT '评分权重快照',
+  `scoring_type` int NULL COMMENT '评分方式快照',
+  `visible_content` int NULL COMMENT '评分内容可见范围快照',
+  `required_setting` bit(1) NULL COMMENT '评语是否必填',
+  `reject_authority` bit(1) NULL COMMENT '是否允许驳回',
+  `sort` int NULL COMMENT '排序',
+  `status` int NULL COMMENT '阶段处理状态',
+  `score` decimal(24,8) NULL COMMENT '阶段汇总得分',
+  `result_level` longtext NULL COMMENT '阶段结果等级',
+  `comment` varchar(255) NULL COMMENT '阶段意见',
+  `reject_reason` longtext NULL COMMENT '最近一次驳回原因',
+  `submit_time` datetime NULL COMMENT '提交时间',
+  `deadline_time` datetime NULL COMMENT '截止时间',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_assessment_id` (`tenant_id`, `assessment_id`) USING BTREE,
+  KEY `idx_tenant_handler_employee_id` (`tenant_id`, `handler_employee_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 员工绩效考核阶段 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/performance/config/HrmPerformanceAssessmentTemplateDO.java
+DROP TABLE IF EXISTS `hrm_performance_assessment_template`;
+CREATE TABLE `hrm_performance_assessment_template` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '绩效考核模板编号',
+  `name` varchar(50) NULL COMMENT '模板名称',
+  `illustrate` varchar(200) NULL COMMENT '模板说明',
+  `score_calculation` int NULL COMMENT '计分方式',
+  `upper_limit_type` int NULL COMMENT '分数上限类型',
+  `upper_limit_score` decimal(24,8) NULL COMMENT '分数上限',
+  `dimension_count` int NULL COMMENT '维度数量',
+  `quota_count` int NULL COMMENT '指标数量',
+  `dimensions` json NULL COMMENT '考核维度配置',
+  `status` int NULL COMMENT '状态',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 绩效考核模板 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/performance/plan/HrmPerformancePlanDO.java
+DROP TABLE IF EXISTS `hrm_performance_plan`;
+CREATE TABLE `hrm_performance_plan` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '计划编号',
+  `status` int NULL COMMENT '计划状态',
+  `stage_type` int NULL COMMENT '当前业务阶段类型',
+  `operation_type` int NULL COMMENT '当前可执行操作类型',
+  `terminate_time` datetime NULL COMMENT '终止时间',
+  `name` varchar(50) NULL COMMENT '计划名称',
+  `cycle_type` int NULL COMMENT '考核周期类型',
+  `cycle` varchar(255) NULL COMMENT '考核周期',
+  `quarter` int NULL COMMENT '季度',
+  `start_time` datetime NULL COMMENT '开始时间',
+  `end_time` datetime NULL COMMENT '结束时间',
+  `description` varchar(200) NULL COMMENT '考核说明',
+  `scopes` json NULL COMMENT '考评范围列表',
+  `assessment_template_id` bigint NULL COMMENT '考核模板编号',
+  `assessment_config` json NULL COMMENT '考核配置快照',
+  `quota_setting_type` int NULL COMMENT '指标制定类型',
+  `target_confirmation` bit(1) NULL COMMENT '是否开启目标确认',
+  `target_confirmation_stage` json NULL COMMENT '目标确认节点',
+  `review_stages` json NULL COMMENT '评分阶段列表',
+  `result_audit` bit(1) NULL COMMENT '是否开启结果审核',
+  `result_audit_stages` json NULL COMMENT '结果审核节点列表',
+  `result_confirmation` bit(1) NULL COMMENT '是否开启结果确认',
+  `appeal_stages` json NULL COMMENT '申诉处理节点列表',
+  `appeal_timeout_days` int NULL COMMENT '申诉超期天数',
+  `appeal_timeout_action` int NULL COMMENT '申诉超期处理动作',
+  `result_template_id` bigint NULL COMMENT '结果模板编号',
+  `result_config` json NULL COMMENT '结果配置快照',
+  `sync_to_salary` bit(1) NULL COMMENT '是否同步到薪资',
+  `paid_for_month` varchar(20) NULL COMMENT '计薪月份',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 绩效考核计划 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/performance/config/HrmPerformanceResultTemplateDO.java
+DROP TABLE IF EXISTS `hrm_performance_result_template`;
+CREATE TABLE `hrm_performance_result_template` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '绩效结果模板编号',
+  `name` varchar(255) NULL COMMENT '模板名称',
+  `status` int NULL COMMENT '状态',
+  `levels` json NULL COMMENT '结果等级配置',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 绩效结果模板 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/recruit/candidate/HrmRecruitCandidateDO.java
+DROP TABLE IF EXISTS `hrm_recruit_candidate`;
+CREATE TABLE `hrm_recruit_candidate` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '候选人编号',
+  `name` varchar(255) NULL COMMENT '候选人姓名',
+  `mobile` varchar(18) NULL COMMENT '手机号码',
+  `sex` int NULL COMMENT '性别',
+  `age` int NULL COMMENT '年龄',
+  `email` varchar(255) NULL COMMENT '邮箱',
+  `post_id` bigint NULL COMMENT '应聘职位编号',
+  `stage_number` int NULL COMMENT '面试轮次',
+  `work_time` int NULL COMMENT '工作年限，单位：年',
+  `education` int NULL COMMENT '学历',
+  `graduate_school` varchar(255) NULL COMMENT '毕业院校',
+  `latest_work_place` varchar(255) NULL COMMENT '最近工作单位',
+  `channel_id` bigint NULL COMMENT '招聘渠道编号',
+  `remark` varchar(255) NULL COMMENT '备注',
+  `status` int NULL COMMENT '候选人状态',
+  `eliminate` varchar(255) NULL COMMENT '淘汰原因',
+  `status_update_time` datetime NULL COMMENT '状态更新时间',
+  `entry_time` datetime NULL COMMENT '入职时间',
+  `resume_urls` text NULL COMMENT '简历附件地址数组',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_post_id` (`tenant_id`, `post_id`) USING BTREE,
+  KEY `idx_tenant_channel_id` (`tenant_id`, `channel_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 招聘候选人 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/recruit/config/HrmRecruitChannelDO.java
+DROP TABLE IF EXISTS `hrm_recruit_channel`;
+CREATE TABLE `hrm_recruit_channel` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '招聘渠道编号',
+  `system_flag` bit(1) NULL COMMENT '是否系统内置',
+  `status` int NULL COMMENT '状态',
+  `name` varchar(255) NULL COMMENT '渠道名称',
+  `sort` int NULL COMMENT '显示顺序',
+  `remark` varchar(500) NULL COMMENT '备注',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 招聘渠道 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/recruit/candidate/HrmRecruitInterviewDO.java
+DROP TABLE IF EXISTS `hrm_recruit_interview`;
+CREATE TABLE `hrm_recruit_interview` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '面试编号',
+  `candidate_id` bigint NULL COMMENT '候选人编号',
+  `type` int NULL COMMENT '面试方式',
+  `stage_number` int NULL COMMENT '面试轮次',
+  `interview_employee_id` bigint NULL COMMENT '主面试官员工编号',
+  `other_interview_employee_ids` text NULL COMMENT '其他面试官员工编号数组',
+  `interview_time` datetime NULL COMMENT '面试时间',
+  `address` varchar(255) NULL COMMENT '面试地址',
+  `remark` varchar(255) NULL COMMENT '备注',
+  `result` int NULL COMMENT '面试结果',
+  `evaluate` varchar(255) NULL COMMENT '面试评价',
+  `cancel_reason` longtext NULL COMMENT '取消原因',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_candidate_id` (`tenant_id`, `candidate_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 招聘面试记录 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/recruit/post/HrmRecruitPostDO.java
+DROP TABLE IF EXISTS `hrm_recruit_post`;
+CREATE TABLE `hrm_recruit_post` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '招聘职位编号',
+  `post_name` varchar(255) NULL COMMENT '职位名称',
+  `dept_id` bigint NULL COMMENT '部门编号',
+  `job_nature` int NULL COMMENT '工作性质',
+  `area_id` int NULL COMMENT '工作城市地区编号',
+  `recruit_num` int NULL COMMENT '招聘人数',
+  `reason` varchar(255) NULL COMMENT '招聘原因',
+  `work_time` int NULL COMMENT '工作经验要求',
+  `education_require` int NULL COMMENT '学历要求',
+  `min_salary` decimal(10,2) NULL COMMENT '最低薪资',
+  `max_salary` decimal(10,2) NULL COMMENT '最高薪资',
+  `salary_unit` int NULL COMMENT '薪资单位',
+  `min_age` int NULL COMMENT '最小年龄',
+  `max_age` int NULL COMMENT '最大年龄',
+  `latest_entry_time` datetime NULL COMMENT '最迟到岗时间',
+  `owner_employee_id` bigint NULL COMMENT '招聘负责人员工编号',
+  `interview_employee_ids` text NULL COMMENT '面试官员工编号数组',
+  `description` varchar(4000) NULL COMMENT '职位描述',
+  `emergency_level` int NULL COMMENT '紧急程度',
+  `post_type_id` bigint NULL COMMENT '职位类型编号',
+  `status` int NULL COMMENT '职位状态',
+  `stop_reason` longtext NULL COMMENT '停止原因',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_dept_id` (`tenant_id`, `dept_id`) USING BTREE,
+  KEY `idx_tenant_owner_employee_id` (`tenant_id`, `owner_employee_id`) USING BTREE,
+  KEY `idx_tenant_post_type_id` (`tenant_id`, `post_type_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 招聘职位 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/recruit/post/HrmRecruitPostTypeDO.java
+DROP TABLE IF EXISTS `hrm_recruit_post_type`;
+CREATE TABLE `hrm_recruit_post_type` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '职位类型编号',
+  `name` varchar(255) NULL COMMENT '类型名称',
+  `parent_id` bigint NULL COMMENT '父类型编号',
+  `sort` int NULL COMMENT '显示顺序',
+  `status` int NULL COMMENT '状态',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 招聘职位类型 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/salary/employee/HrmSalaryChangeRecordDO.java
+DROP TABLE IF EXISTS `hrm_salary_change_record`;
+CREATE TABLE `hrm_salary_change_record` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `employee_id` bigint NULL COMMENT '员工编号',
+  `type` int NULL COMMENT '记录类型',
+  `reason` int NULL COMMENT '调整原因',
+  `effect_time` datetime NULL COMMENT '生效时间',
+  `before_total` decimal(24,8) NULL COMMENT '调整前正式薪资',
+  `after_total` decimal(24,8) NULL COMMENT '调整后正式薪资',
+  `probation_before_total` decimal(24,8) NULL COMMENT '调整前试用期薪资',
+  `probation_after_total` decimal(24,8) NULL COMMENT '调整后试用期薪资',
+  `salary_options` json NULL COMMENT '正式薪资项后态快照',
+  `probation_salary_options` json NULL COMMENT '试用期薪资项后态快照',
+  `status` int NULL COMMENT '状态',
+  `remark` longtext NULL COMMENT '备注',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_employee_id` (`tenant_id`, `employee_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 定薪/调薪记录 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/salary/config/HrmSalaryChangeTemplateDO.java
+DROP TABLE IF EXISTS `hrm_salary_change_template`;
+CREATE TABLE `hrm_salary_change_template` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '调薪模板编号',
+  `name` varchar(64) NULL COMMENT '模板名称',
+  `default_status` bit(1) NULL COMMENT '是否默认模板',
+  `options` json NULL COMMENT '调薪项配置',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 调薪模板 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/salary/config/HrmSalaryConfigDO.java
+DROP TABLE IF EXISTS `hrm_salary_config`;
+CREATE TABLE `hrm_salary_config` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT 'id',
+  `cycle_start_day` int NULL COMMENT '计薪周期开始日',
+  `cycle_end_day` int NULL COMMENT '计薪周期结束日',
+  `social_security_month_type` int NULL COMMENT '社保对应月份类型',
+  `start_year` int NULL COMMENT '工资开始年份',
+  `start_month` int NULL COMMENT '工资开始月份',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 计薪配置 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/salary/employee/HrmSalaryEmployeeInfoDO.java
+DROP TABLE IF EXISTS `hrm_salary_employee_info`;
+CREATE TABLE `hrm_salary_employee_info` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `employee_id` bigint NULL COMMENT '员工编号',
+  `change_reason` int NULL COMMENT '定薪、调薪原因',
+  `effect_time` datetime NULL COMMENT '生效时间',
+  `change_type` int NULL COMMENT '薪资信息变更类型',
+  `probation_salary` decimal(24,8) NULL COMMENT '试用期工资',
+  `regular_salary` decimal(24,8) NULL COMMENT '正式工资',
+  `remark` varchar(500) NULL COMMENT '备注',
+  `salary_options` json NULL COMMENT '正式薪资项',
+  `probation_salary_options` json NULL COMMENT '试用期薪资项',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_employee_id` (`tenant_id`, `employee_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 员工薪资信息 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/salary/config/HrmSalaryGroupDO.java
+DROP TABLE IF EXISTS `hrm_salary_group`;
+CREATE TABLE `hrm_salary_group` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT 'id',
+  `name` varchar(64) NULL COMMENT '薪资组名称',
+  `salary_standard` decimal(24,8) NULL COMMENT '月计薪标准',
+  `change_rule` varchar(255) NULL COMMENT '转正、调薪月规则',
+  `dept_ids` json NULL COMMENT '适用部门编号列表',
+  `employee_ids` json NULL COMMENT '适用员工编号列表',
+  `tax_rule_id` bigint NULL COMMENT '计税规则编号',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_tax_rule_id` (`tenant_id`, `tax_rule_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 薪资组 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/salary/monthrecord/HrmSalaryMonthEmployeeRecordDO.java
+DROP TABLE IF EXISTS `hrm_salary_month_employee_record`;
+CREATE TABLE `hrm_salary_month_employee_record` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `month_record_id` bigint NULL COMMENT '月度工资表编号',
+  `employee_id` bigint NULL COMMENT '员工编号',
+  `actual_work_day` decimal(24,8) NULL COMMENT '实际工作天数',
+  `need_work_day` decimal(24,8) NULL COMMENT '应工作天数',
+  `year` int NULL COMMENT '年份',
+  `month` int NULL COMMENT '月份',
+  `expected_pay_salary` decimal(24,8) NULL COMMENT '应发工资',
+  `taxable_salary` decimal(24,8) NULL COMMENT '应税工资',
+  `personal_tax` decimal(24,8) NULL COMMENT '个人所得税',
+  `real_pay_salary` decimal(24,8) NULL COMMENT '实发工资',
+  `option_values` json NULL COMMENT '薪资项值快照',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_employee_id` (`tenant_id`, `employee_id`) USING BTREE,
+  KEY `idx_tenant_month_record_id` (`tenant_id`, `month_record_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 员工月度工资记录 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/salary/monthrecord/HrmSalaryMonthRecordDO.java
+DROP TABLE IF EXISTS `hrm_salary_month_record`;
+CREATE TABLE `hrm_salary_month_record` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `title` varchar(128) NULL COMMENT '工资表标题',
+  `year` int NULL COMMENT '年份',
+  `month` int NULL COMMENT '月份',
+  `employee_count` int NULL COMMENT '员工人数',
+  `start_time` datetime NULL COMMENT '计薪开始日期',
+  `end_time` datetime NULL COMMENT '计薪结束日期',
+  `expected_pay_salary` decimal(24,8) NULL COMMENT '应发工资',
+  `personal_tax` decimal(24,8) NULL COMMENT '个人所得税',
+  `real_pay_salary` decimal(24,8) NULL COMMENT '实发工资',
+  `personal_insurance_amount` decimal(24,8) NULL COMMENT '个人社保金额',
+  `personal_provident_fund_amount` decimal(24,8) NULL COMMENT '个人公积金金额',
+  `corporate_insurance_amount` decimal(24,8) NULL COMMENT '公司社保金额',
+  `corporate_provident_fund_amount` decimal(24,8) NULL COMMENT '公司公积金金额',
+  `option_headers` json NULL COMMENT '薪资项表头快照',
+  `status` int NULL COMMENT '状态',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 月度工资表 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/salary/config/HrmSalaryOptionDO.java
+DROP TABLE IF EXISTS `hrm_salary_option`;
+CREATE TABLE `hrm_salary_option` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '薪资项编号',
+  `template_id` bigint NULL COMMENT '标准薪资项目录编号（可选）',
+  `code` int NULL COMMENT '薪资项编码',
+  `parent_code` int NULL COMMENT '父薪资项编码',
+  `name` varchar(64) NULL COMMENT '薪资项名称',
+  `remark` varchar(255) NULL COMMENT '备注',
+  `system_flag` bit(1) NULL COMMENT '是否系统默认项',
+  `type` int NULL COMMENT '薪资项类型',
+  `visible` bit(1) NULL COMMENT '是否显示',
+  `enabled` bit(1) NULL COMMENT '是否启用',
+  `tax_enabled` bit(1) NULL COMMENT '是否计税',
+  `calculate_enabled` bit(1) NULL COMMENT '是否参与计算',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 工资表薪资项 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/salary/config/HrmSalaryOptionTemplateDO.java
+DROP TABLE IF EXISTS `hrm_salary_option_template`;
+CREATE TABLE `hrm_salary_option_template` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '标准薪资项编号',
+  `code` int NULL COMMENT '薪资项编码',
+  `parent_code` int NULL COMMENT '父薪资项编码',
+  `name` varchar(255) NULL COMMENT '薪资项名称',
+  `remark` longtext NULL COMMENT '备注',
+  `system_flag` bit(1) NULL COMMENT '是否系统默认项',
+  `type` int NULL COMMENT '薪资项类型',
+  `visible` bit(1) NULL COMMENT '是否显示',
+  `tax_enabled` bit(1) NULL COMMENT '是否计税',
+  `calculate_enabled` bit(1) NULL COMMENT '是否参与计算',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 标准薪资项目录 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/salary/slip/HrmSalarySlipDO.java
+DROP TABLE IF EXISTS `hrm_salary_slip`;
+CREATE TABLE `hrm_salary_slip` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `send_record_id` bigint NULL COMMENT '工资条发放记录编号',
+  `month_employee_record_id` bigint NULL COMMENT '员工月度工资记录编号',
+  `employee_id` bigint NULL COMMENT '员工编号',
+  `year` int NULL COMMENT '年份',
+  `month` int NULL COMMENT '月份',
+  `read_status` int NULL COMMENT '阅读状态',
+  `real_pay_salary` decimal(24,8) NULL COMMENT '实发工资',
+  `remark` longtext NULL COMMENT '备注',
+  `options` json NULL COMMENT '工资条项',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_employee_id` (`tenant_id`, `employee_id`) USING BTREE,
+  KEY `idx_tenant_send_record_id` (`tenant_id`, `send_record_id`) USING BTREE,
+  KEY `idx_tenant_month_employee_record_id` (`tenant_id`, `month_employee_record_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 工资条 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/salary/slip/HrmSalarySlipSendRecordDO.java
+DROP TABLE IF EXISTS `hrm_salary_slip_send_record`;
+CREATE TABLE `hrm_salary_slip_send_record` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `month_record_id` bigint NULL COMMENT '月度工资表编号',
+  `employee_count` int NULL COMMENT '工资表总人数',
+  `send_employee_count` int NULL COMMENT '本批次发放人数',
+  `year` int NULL COMMENT '年份',
+  `month` int NULL COMMENT '月份',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 工资条发放记录 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/salary/slip/HrmSalarySlipTemplateDO.java
+DROP TABLE IF EXISTS `hrm_salary_slip_template`;
+CREATE TABLE `hrm_salary_slip_template` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `name` varchar(64) NULL COMMENT '模板名称',
+  `hide_empty` bit(1) NULL COMMENT '是否隐藏空项',
+  `default_status` bit(1) NULL COMMENT '是否默认模板',
+  `options` json NULL COMMENT '工资条模板项',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 工资条模板 DO';
+
+-- yudao-module-hrm/yudao-module-hrm-server/src/main/java/cn/iocoder/yudao/module/hrm/dal/dataobject/salary/config/HrmSalaryTaxRuleDO.java
+DROP TABLE IF EXISTS `hrm_salary_tax_rule`;
+CREATE TABLE `hrm_salary_tax_rule` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT 'id',
+  `name` varchar(64) NULL COMMENT '计税规则名称',
+  `type` int NULL COMMENT '计税类型',
+  `tax_enabled` bit(1) NULL COMMENT '是否计税',
+  `threshold` decimal(12,2) NULL COMMENT '起征阈值',
+  `decimal_scale` int NULL COMMENT '小数位数',
+  `cycle_type` int NULL COMMENT '计税周期类型',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='HRM 计税规则 DO';
+
+-- yudao-module-iot/yudao-module-iot-server/src/main/java/cn/iocoder/yudao/module/iot/dal/dataobject/device/IotDeviceOpcUaConfigDO.java
+DROP TABLE IF EXISTS `iot_device_opc_ua_config`;
+CREATE TABLE `iot_device_opc_ua_config` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `device_id` bigint NULL COMMENT '设备编号',
+  `endpoint_url` varchar(255) NULL COMMENT '端点地址，例如 opc.tcp://192.168.1.10:4840',
+  `security_policy` varchar(255) NULL COMMENT '安全策略',
+  `security_mode` varchar(255) NULL COMMENT '安全模式',
+  `auth_type` int NULL COMMENT '认证方式',
+  `credential_alias` varchar(64) NULL COMMENT '凭据别名：用户名认证时使用，对应网关本地配置的 credentials',
+  `timeout` int NULL COMMENT '请求超时时间，单位：毫秒',
+  `retry_interval` int NULL COMMENT '重试间隔，单位：毫秒',
+  `status` int NULL COMMENT '状态',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_device_id` (`tenant_id`, `device_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='IoT 设备 OPC UA 连接配置 DO';
+
+-- yudao-module-iot/yudao-module-iot-server/src/main/java/cn/iocoder/yudao/module/iot/dal/dataobject/device/IotDeviceOpcUaPointDO.java
+DROP TABLE IF EXISTS `iot_device_opc_ua_point`;
+CREATE TABLE `iot_device_opc_ua_point` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `device_id` bigint NULL COMMENT '设备编号',
+  `thing_model_id` bigint NULL COMMENT '物模型属性编号',
+  `node_id` varchar(255) NULL COMMENT 'NodeId，例如 nsu=urn:example;s=Temperature、ns=2;i=1001',
+  `collect_mode` int NULL COMMENT '采集方式',
+  `collect_interval` int NULL COMMENT '采集间隔，单位：毫秒（轮询周期，或订阅的发布、采样间隔）',
+  `writable` bit(1) NULL COMMENT '是否可写：默认 false；为 true 时才允许 thing.property.set 写入该节点的 Value 属性（物模型属性还需要为读写）',
+  `status` int NULL COMMENT '状态',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_device_id` (`tenant_id`, `device_id`) USING BTREE,
+  KEY `idx_tenant_thing_model_id` (`tenant_id`, `thing_model_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='IoT 设备 OPC UA 点位配置 DO';
+
+-- yudao-module-iot/yudao-module-iot-server/src/main/java/cn/iocoder/yudao/module/iot/dal/dataobject/device/IotDeviceShadowDO.java
+DROP TABLE IF EXISTS `iot_device_shadow`;
+CREATE TABLE `iot_device_shadow` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `device_id` bigint NULL COMMENT '设备编号',
+  `product_id` bigint NULL COMMENT '产品编号',
+  `product_key` varchar(255) NULL COMMENT '产品标识',
+  `device_name` varchar(255) NULL COMMENT '设备名称',
+  `reported` json NULL COMMENT '上报状态',
+  `desired` json NULL COMMENT '期望状态',
+  `metadata` json NULL COMMENT '元数据：{ desired: { key: { timestamp } }, reported: { ... } }',
+  `version` bigint NULL COMMENT '版本号（乐观锁）',
+  `shadow_time` bigint NULL COMMENT '文档最后更新时间（epoch 秒）',
+  `status` int NULL COMMENT '状态',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_device_id` (`tenant_id`, `device_id`) USING BTREE,
+  KEY `idx_tenant_version` (`tenant_id`, `version`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='IoT 设备影子 DO';
+
+-- yudao-module-iot/yudao-module-iot-server/src/main/java/cn/iocoder/yudao/module/iot/dal/dataobject/opcuaserver/IotOpcUaServerConfigDO.java
+DROP TABLE IF EXISTS `iot_opc_ua_server_config`;
+CREATE TABLE `iot_opc_ua_server_config` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `name` varchar(64) NULL COMMENT '配置名称：也作为 OPC UA 地址空间中的文件夹名称',
+  `credential_alias` varchar(64) NULL COMMENT '凭据别名：对应网关本地配置的 credentials；未删除的记录中全局唯一（跨租户，应用层校验）',
+  `max_sessions` int NULL COMMENT '最大会话数：使用该凭据同时建立的会话上限',
+  `max_subscriptions_per_session` int NULL COMMENT '每个会话的最大订阅数',
+  `max_monitored_items_per_session` int NULL COMMENT '每个会话的最大 MonitoredItem 数',
+  `status` int NULL COMMENT '状态',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='IoT OPC UA Server 配置 DO';
+
+-- yudao-module-iot/yudao-module-iot-server/src/main/java/cn/iocoder/yudao/module/iot/dal/dataobject/opcuaserver/IotOpcUaServerNodeDO.java
+DROP TABLE IF EXISTS `iot_opc_ua_server_node`;
+CREATE TABLE `iot_opc_ua_server_node` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `config_id` bigint NULL COMMENT '配置编号',
+  `device_id` bigint NULL COMMENT '设备编号',
+  `thing_model_id` bigint NULL COMMENT '物模型编号：设备所属产品的属性',
+  `browse_name` varchar(128) NULL COMMENT '浏览名称：同一配置下唯一，网关据此生成 NodeId（ns=服务端命名空间;s=配置编号/浏览名称）',
+  `status` int NULL COMMENT '状态',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_config_id` (`tenant_id`, `config_id`) USING BTREE,
+  KEY `idx_tenant_device_id` (`tenant_id`, `device_id`) USING BTREE,
+  KEY `idx_tenant_thing_model_id` (`tenant_id`, `thing_model_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='IoT OPC UA Server 节点 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/announcement/OaAnnouncementDO.java
+DROP TABLE IF EXISTS `oa_announcement`;
+CREATE TABLE `oa_announcement` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '公告编号',
+  `type` int NULL COMMENT '公告类型',
+  `priority` int NULL COMMENT '优先级',
+  `title` varchar(255) NULL COMMENT '标题',
+  `content` longtext NULL COMMENT '内容',
+  `url` varchar(512) NULL COMMENT '相关链接',
+  `top` bit(1) NULL COMMENT '是否置顶',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 公告 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/announcement/OaAnnouncementReceiverDO.java
+DROP TABLE IF EXISTS `oa_announcement_receiver`;
+CREATE TABLE `oa_announcement_receiver` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '接收关系编号',
+  `announcement_id` bigint NULL COMMENT '公告编号',
+  `receiver_user_id` bigint NULL COMMENT '接收人用户编号',
+  `read_status` bit(1) NULL COMMENT '是否已读',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_announcement_id` (`tenant_id`, `announcement_id`) USING BTREE,
+  KEY `idx_tenant_receiver_user_id` (`tenant_id`, `receiver_user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 公告接收关系 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/attendance/OaAttendanceDO.java
+DROP TABLE IF EXISTS `oa_attendance`;
+CREATE TABLE `oa_attendance` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '考勤编号',
+  `user_id` bigint NULL COMMENT '用户编号',
+  `type` int NULL COMMENT '考勤类型',
+  `status` int NULL COMMENT '考勤状态',
+  `attendance_time` datetime NULL COMMENT '考勤时间',
+  `attendance_ip` varchar(255) NULL COMMENT '考勤 IP',
+  `remark` varchar(500) NULL COMMENT '考勤备注',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_user_id` (`tenant_id`, `user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 考勤 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/contact/OaContactDO.java
+DROP TABLE IF EXISTS `oa_contact`;
+CREATE TABLE `oa_contact` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '联系人编号',
+  `category_id` bigint NULL COMMENT '分类编号',
+  `name` varchar(50) NULL COMMENT '姓名',
+  `pinyin` varchar(255) NULL COMMENT '姓名拼音',
+  `sex` int NULL COMMENT '性别',
+  `mobile` varchar(20) NULL COMMENT '手机号码',
+  `email` varchar(100) NULL COMMENT '邮箱',
+  `address` varchar(255) NULL COMMENT '地址',
+  `company_name` varchar(100) NULL COMMENT '公司名称',
+  `company_phone` varchar(30) NULL COMMENT '公司电话',
+  `avatar` varchar(512) NULL COMMENT '头像地址',
+  `remark` varchar(500) NULL COMMENT '备注',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_category_id` (`tenant_id`, `category_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 外部联系人 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/contact/OaContactCategoryDO.java
+DROP TABLE IF EXISTS `oa_contact_category`;
+CREATE TABLE `oa_contact_category` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '分类编号',
+  `user_id` bigint NULL COMMENT '用户编号',
+  `name` varchar(50) NULL COMMENT '分类名称',
+  `sort` int NULL COMMENT '显示顺序',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_user_id` (`tenant_id`, `user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 联系人分类 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/contact/OaContactShareDO.java
+DROP TABLE IF EXISTS `oa_contact_share`;
+CREATE TABLE `oa_contact_share` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '共享记录编号',
+  `contact_id` bigint NULL COMMENT '联系人编号',
+  `user_id` bigint NULL COMMENT '共享接收人用户编号',
+  `category_id` bigint NULL COMMENT '接收人分类编号',
+  `handle_status` bit(1) NULL COMMENT '是否已处理',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_contact_id` (`tenant_id`, `contact_id`) USING BTREE,
+  KEY `idx_tenant_category_id` (`tenant_id`, `category_id`) USING BTREE,
+  KEY `idx_tenant_user_id` (`tenant_id`, `user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 联系人关联 DO，creator 为实际共享人，userId 为持有人';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/discussion/OaDiscussionDO.java
+DROP TABLE IF EXISTS `oa_discussion`;
+CREATE TABLE `oa_discussion` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '讨论编号',
+  `user_id` bigint NULL COMMENT '发布人用户编号',
+  `type` int NULL COMMENT '类型',
+  `title` varchar(255) NULL COMMENT '标题',
+  `content` longtext NULL COMMENT '内容',
+  `file_urls` json NULL COMMENT '附件地址列表',
+  `visit_count` int NULL COMMENT '访问次数',
+  `vote_multiple` bit(1) NULL COMMENT '是否允许多选投票',
+  `vote_start_time` datetime NULL COMMENT '投票开始时间',
+  `vote_end_time` datetime NULL COMMENT '投票结束时间',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_user_id` (`tenant_id`, `user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 讨论 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/discussion/OaDiscussionLikeDO.java
+DROP TABLE IF EXISTS `oa_discussion_like`;
+CREATE TABLE `oa_discussion_like` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '点赞记录编号',
+  `discussion_id` bigint NULL COMMENT '讨论编号',
+  `reply_id` bigint NULL COMMENT '回复编号',
+  `user_id` bigint NULL COMMENT '点赞人用户编号',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_discussion_id` (`tenant_id`, `discussion_id`) USING BTREE,
+  KEY `idx_tenant_reply_id` (`tenant_id`, `reply_id`) USING BTREE,
+  KEY `idx_tenant_user_id` (`tenant_id`, `user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 讨论点赞 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/discussion/OaDiscussionReplyDO.java
+DROP TABLE IF EXISTS `oa_discussion_reply`;
+CREATE TABLE `oa_discussion_reply` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '回复编号',
+  `discussion_id` bigint NULL COMMENT '讨论编号',
+  `user_id` bigint NULL COMMENT '回复人用户编号',
+  `parent_id` bigint NULL COMMENT '父回复编号',
+  `reply_user_id` bigint NULL COMMENT '被回复人用户编号',
+  `content` longtext NULL COMMENT '回复内容',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_discussion_id` (`tenant_id`, `discussion_id`) USING BTREE,
+  KEY `idx_tenant_parent_id` (`tenant_id`, `parent_id`) USING BTREE,
+  KEY `idx_tenant_user_id` (`tenant_id`, `user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 讨论回复 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/file/OaFileFavoriteDO.java
+DROP TABLE IF EXISTS `oa_file_favorite`;
+CREATE TABLE `oa_file_favorite` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `node_id` bigint NULL COMMENT '收藏节点编号',
+  `user_id` bigint NULL COMMENT '收藏用户编号',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_node_id` (`tenant_id`, `node_id`) USING BTREE,
+  KEY `idx_tenant_user_id` (`tenant_id`, `user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 云盘收藏 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/file/OaFileNodeDO.java
+DROP TABLE IF EXISTS `oa_file_node`;
+CREATE TABLE `oa_file_node` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `parent_id` bigint NULL COMMENT '父目录编号，根目录为 #PARENT_ID_ROOT',
+  `type` int NULL COMMENT '节点类型',
+  `name` varchar(255) NULL COMMENT '节点名称',
+  `extension` varchar(255) NULL COMMENT '扩展名',
+  `category` int NULL COMMENT '文件分类',
+  `size` bigint NULL COMMENT '文件大小，单位字节',
+  `url` varchar(2048) NULL COMMENT '文件访问地址',
+  `dept_id` bigint NULL COMMENT '所属部门编号',
+  `status` int NULL COMMENT '节点状态，区分正常节点与回收站节点',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_parent_id` (`tenant_id`, `parent_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 云盘文件节点 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/file/OaFilePermissionDO.java
+DROP TABLE IF EXISTS `oa_file_permission`;
+CREATE TABLE `oa_file_permission` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `node_id` bigint NULL COMMENT '共享节点编号',
+  `subject_type` int NULL COMMENT '共享主体类型',
+  `subject_id` bigint NULL COMMENT '共享主体编号',
+  `level` int NULL COMMENT '共享权限级别',
+  `inherit` bit(1) NULL COMMENT '是否继承到子目录',
+  `expire_time` datetime NULL COMMENT '权限到期时间',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_node_id` (`tenant_id`, `node_id`) USING BTREE,
+  KEY `idx_tenant_subject_id` (`tenant_id`, `subject_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 云盘共享权限 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/leave/OaLeaveApplyDO.java
+DROP TABLE IF EXISTS `oa_leave_apply`;
+CREATE TABLE `oa_leave_apply` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `title` varchar(255) NULL COMMENT '申请标题',
+  `urgency` int NULL COMMENT '紧急程度',
+  `type` int NULL COMMENT '请假类型',
+  `start_time` datetime NULL COMMENT '请假开始时间',
+  `end_time` datetime NULL COMMENT '请假结束时间',
+  `days` int NULL COMMENT '请假天数',
+  `reason` longtext NULL COMMENT '申请原因',
+  `status` int NULL COMMENT '审批状态，未开始表示尚未提交的草稿',
+  `process_instance_id` varchar(255) NULL COMMENT 'BPM 流程实例编号',
+  `file_urls` json NULL COMMENT '附件地址列表',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 请假申请 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/mail/OaMailAccountDO.java
+DROP TABLE IF EXISTS `oa_mail_account`;
+CREATE TABLE `oa_mail_account` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '账号编号',
+  `provider_id` bigint NULL COMMENT '服务配置编号',
+  `mail` varchar(255) NULL COMMENT '邮箱地址',
+  `username` varchar(255) NULL COMMENT '登录用户名',
+  `password` varchar(4096) NULL COMMENT '密码或授权码',
+  `default_status` bit(1) NULL COMMENT '是否默认发件账号',
+  `status` int NULL COMMENT '状态',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_provider_id` (`tenant_id`, `provider_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 企业邮箱账号 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/mail/OaMailFolderDO.java
+DROP TABLE IF EXISTS `oa_mail_folder`;
+CREATE TABLE `oa_mail_folder` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `account_id` bigint NULL COMMENT '邮箱账号编号',
+  `name` varchar(255) NULL COMMENT '远端文件夹完整名称',
+  `type` varchar(255) NULL COMMENT '文件夹类型',
+  `uid_validity` bigint NULL COMMENT '远端文件夹 UID 有效期',
+  `sync_time` datetime NULL COMMENT '最近完整同步时间',
+  `available` bit(1) NULL COMMENT '远端文件夹是否可用',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_account_id` (`tenant_id`, `account_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='企业邮箱文件夹 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/mail/OaMailMessageDO.java
+DROP TABLE IF EXISTS `oa_mail_message`;
+CREATE TABLE `oa_mail_message` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `account_id` bigint NULL COMMENT '邮箱账号编号',
+  `folder_id` bigint NULL COMMENT '文件夹编号',
+  `uid_validity` bigint NULL COMMENT '远端文件夹 UID 有效期',
+  `uid` bigint NULL COMMENT '远端邮件 UID',
+  `subject` longtext NULL COMMENT '邮件主题',
+  `content` longtext NULL COMMENT '经安全过滤的正文缓存',
+  `reply_tos` json NULL COMMENT '回复地址',
+  `attachments` json NULL COMMENT '附件目录缓存，附件文件仍从远端读取',
+  `sender` varchar(255) NULL COMMENT '发件人',
+  `recipients` json NULL COMMENT '收件人',
+  `ccs` json NULL COMMENT '抄送人',
+  `receive_time` datetime NULL COMMENT '接收时间',
+  `read_status` bit(1) NULL COMMENT '是否已读',
+  `has_attach` bit(1) NULL COMMENT '是否有附件',
+  `size` int NULL COMMENT '邮件大小（字节）',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_folder_id` (`tenant_id`, `folder_id`) USING BTREE,
+  KEY `idx_tenant_account_id` (`tenant_id`, `account_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='企业邮箱邮件索引 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/mail/OaMailProviderDO.java
+DROP TABLE IF EXISTS `oa_mail_provider`;
+CREATE TABLE `oa_mail_provider` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '服务配置编号',
+  `name` varchar(255) NULL COMMENT '名称',
+  `imap` json NULL COMMENT 'IMAP 连接配置',
+  `smtp` json NULL COMMENT 'SMTP 连接配置',
+  `status` int NULL COMMENT '状态',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 企业邮箱服务配置 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/meetingroom/OaMeetingRoomDO.java
+DROP TABLE IF EXISTS `oa_meeting_room`;
+CREATE TABLE `oa_meeting_room` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `name` varchar(100) NULL COMMENT '会议室名称',
+  `location` varchar(255) NULL COMMENT '会议室位置',
+  `type` int NULL COMMENT '会议室类型',
+  `manager_user_id` bigint NULL COMMENT '负责人用户编号',
+  `status` int NULL COMMENT '可用状态',
+  `pic_url` varchar(1024) NULL COMMENT '会议室图片 URL',
+  `seat_count` int NULL COMMENT '坐席数',
+  `equipments` json NULL COMMENT '设备列表',
+  `allow_booking` bit(1) NULL COMMENT '是否允许预定',
+  `need_approval` bit(1) NULL COMMENT '预定是否需要审批',
+  `booking_scope` int NULL COMMENT '可预定范围',
+  `booking_user_ids` json NULL COMMENT '可预定用户编号列表',
+  `sort` int NULL COMMENT '显示顺序',
+  `remark` varchar(200) NULL COMMENT '备注',
+  `file_urls` json NULL COMMENT '附件地址列表',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_manager_user_id` (`tenant_id`, `manager_user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 会议室 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/meetingroom/OaMeetingRoomBookingDO.java
+DROP TABLE IF EXISTS `oa_meeting_room_booking`;
+CREATE TABLE `oa_meeting_room_booking` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `no` varchar(255) NULL COMMENT '预定申请单号',
+  `room_id` bigint NULL COMMENT '会议室编号',
+  `title` varchar(200) NULL COMMENT '会议主题',
+  `start_time` datetime NULL COMMENT '会议开始时间',
+  `end_time` datetime NULL COMMENT '会议结束时间',
+  `moderator_user_id` bigint NULL COMMENT '主持人用户编号',
+  `attendee_user_ids` json NULL COMMENT '参会用户编号列表',
+  `reminder_type` int NULL COMMENT '会议提醒类型',
+  `reminded` bit(1) NULL COMMENT '是否已发送会议开始提醒',
+  `description` varchar(500) NULL COMMENT '会议说明',
+  `dept_id` bigint NULL COMMENT '申请部门编号',
+  `status` int NULL COMMENT '审批状态',
+  `process_instance_id` varchar(255) NULL COMMENT 'BPM 流程实例编号',
+  `need_approval` bit(1) NULL COMMENT '提交时是否需要审批',
+  `use_status` int NULL COMMENT '使用状态',
+  `remark` varchar(500) NULL COMMENT '申请备注',
+  `file_urls` json NULL COMMENT '附件地址列表',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_room_id` (`tenant_id`, `room_id`) USING BTREE,
+  KEY `idx_tenant_dept_id` (`tenant_id`, `dept_id`) USING BTREE,
+  KEY `idx_tenant_moderator_user_id` (`tenant_id`, `moderator_user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 会议室预定 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/note/OaNoteDO.java
+DROP TABLE IF EXISTS `oa_note`;
+CREATE TABLE `oa_note` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '笔记编号',
+  `category_id` bigint NULL COMMENT '目录编号',
+  `type` int NULL COMMENT '笔记类型',
+  `priority` int NULL COMMENT '优先级',
+  `title` varchar(255) NULL COMMENT '标题',
+  `content` longtext NULL COMMENT '内容',
+  `favorite` bit(1) NULL COMMENT '是否收藏',
+  `file_urls` json NULL COMMENT '附件地址列表',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_category_id` (`tenant_id`, `category_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 笔记 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/note/OaNoteCategoryDO.java
+DROP TABLE IF EXISTS `oa_note_category`;
+CREATE TABLE `oa_note_category` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '目录编号',
+  `user_id` bigint NULL COMMENT '用户编号',
+  `name` varchar(255) NULL COMMENT '目录名称',
+  `sort` int NULL COMMENT '显示顺序',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_user_id` (`tenant_id`, `user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 笔记目录 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/note/OaNoteReceiverDO.java
+DROP TABLE IF EXISTS `oa_note_receiver`;
+CREATE TABLE `oa_note_receiver` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '持有关系编号',
+  `note_id` bigint NULL COMMENT '笔记编号',
+  `user_id` bigint NULL COMMENT '持有人用户编号，包含创建人和共享接收人',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_note_id` (`tenant_id`, `note_id`) USING BTREE,
+  KEY `idx_tenant_user_id` (`tenant_id`, `user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 笔记持有关系 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/officialdoc/OaOfficialDocReceiveDO.java
+DROP TABLE IF EXISTS `oa_official_doc_receive`;
+CREATE TABLE `oa_official_doc_receive` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `no` varchar(255) NULL COMMENT '单据编号',
+  `send_id` bigint NULL COMMENT '来源发文编号',
+  `receive_type` int NULL COMMENT '收文类型',
+  `title` varchar(255) NULL COMMENT '标题',
+  `document_no` varchar(64) NULL COMMENT '来文字号',
+  `secrecy_level` int NULL COMMENT '密级',
+  `urgency_level` int NULL COMMENT '紧急程度',
+  `receive_time` datetime NULL COMMENT '收文时间',
+  `receive_dept_id` bigint NULL COMMENT '收文部门编号',
+  `handler_user_id` bigint NULL COMMENT '主办人用户编号',
+  `instruction` varchar(2000) NULL COMMENT '领导批示',
+  `result` varchar(2000) NULL COMMENT '办理结果',
+  `deadline_time` datetime NULL COMMENT '办理期限',
+  `summary` longtext NULL COMMENT '内容摘要',
+  `remark` varchar(500) NULL COMMENT '备注',
+  `file_urls` json NULL COMMENT '附件地址列表',
+  `formal_file_url` varchar(2048) NULL COMMENT '正式公文地址',
+  `handle_status` int NULL COMMENT '办理状态',
+  `status` int NULL COMMENT '审批状态',
+  `process_instance_id` varchar(255) NULL COMMENT 'BPM 流程实例编号',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_receive_dept_id` (`tenant_id`, `receive_dept_id`) USING BTREE,
+  KEY `idx_tenant_send_id` (`tenant_id`, `send_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 公文收文 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/officialdoc/OaOfficialDocSendDO.java
+DROP TABLE IF EXISTS `oa_official_doc_send`;
+CREATE TABLE `oa_official_doc_send` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `no` varchar(255) NULL COMMENT '单据编号',
+  `template_id` bigint NULL COMMENT '套红模板编号',
+  `title` varchar(255) NULL COMMENT '标题',
+  `no_prefix` varchar(64) NULL COMMENT '发文字号前缀',
+  `year` int NULL COMMENT '发文年度',
+  `sequence` int NULL COMMENT '发文序号',
+  `document_no` varchar(255) NULL COMMENT '公文文号',
+  `secrecy_level` int NULL COMMENT '密级',
+  `urgency_level` int NULL COMMENT '紧急程度',
+  `disclosure_type` int NULL COMMENT '公开类别',
+  `issue_time` datetime NULL COMMENT '发文时间',
+  `send_dept_id` bigint NULL COMMENT '发文部门编号',
+  `main_dept_ids` json NULL COMMENT '主送部门编号列表',
+  `copy_dept_ids` json NULL COMMENT '抄送部门编号列表',
+  `signer_user_id` bigint NULL COMMENT '签发人用户编号',
+  `content` longtext NULL COMMENT '正文',
+  `file_urls` json NULL COMMENT '附件地址列表',
+  `formal_file_url` varchar(2048) NULL COMMENT '正式公文地址',
+  `remark` varchar(500) NULL COMMENT '附注',
+  `status` int NULL COMMENT '审批状态',
+  `process_instance_id` varchar(255) NULL COMMENT 'BPM 流程实例编号',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_template_id` (`tenant_id`, `template_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 公文发文 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/officialdoc/OaOfficialDocTemplateDO.java
+DROP TABLE IF EXISTS `oa_official_doc_template`;
+CREATE TABLE `oa_official_doc_template` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `name` varchar(128) NULL COMMENT '模板名称',
+  `authority_name` varchar(255) NULL COMMENT '红头名称',
+  `font_size` int NULL COMMENT '红头名称字号',
+  `no_prefix` varchar(64) NULL COMMENT '发文字号前缀',
+  `seal_pic_url` varchar(2048) NULL COMMENT '印章图片地址',
+  `separator_type` int NULL COMMENT '分隔线类型',
+  `status` int NULL COMMENT '状态',
+  `sort` int NULL COMMENT '显示顺序',
+  `remark` varchar(500) NULL COMMENT '备注',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 套红模板 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/overtime/OaOvertimeApplyDO.java
+DROP TABLE IF EXISTS `oa_overtime_apply`;
+CREATE TABLE `oa_overtime_apply` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `title` varchar(255) NULL COMMENT '申请标题',
+  `urgency` int NULL COMMENT '紧急程度',
+  `type` int NULL COMMENT '加班类型',
+  `start_time` datetime NULL COMMENT '加班开始时间',
+  `end_time` datetime NULL COMMENT '加班结束时间',
+  `days` decimal(24,8) NULL COMMENT '加班天数',
+  `reason` longtext NULL COMMENT '申请原因',
+  `status` int NULL COMMENT '审批状态，未开始表示尚未提交的草稿',
+  `process_instance_id` varchar(255) NULL COMMENT 'BPM 流程实例编号',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 加班申请 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/plan/OaPlanDO.java
+DROP TABLE IF EXISTS `oa_plan`;
+CREATE TABLE `oa_plan` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '计划编号',
+  `type` int NULL COMMENT '计划类型',
+  `status` int NULL COMMENT '计划状态',
+  `title` varchar(50) NULL COMMENT '标题',
+  `label` varchar(255) NULL COMMENT '标签',
+  `content` longtext NULL COMMENT '计划内容',
+  `summary` longtext NULL COMMENT '计划总结',
+  `comment` varchar(255) NULL COMMENT '计划点评',
+  `start_time` datetime NULL COMMENT '开始时间',
+  `end_time` datetime NULL COMMENT '结束时间',
+  `file_urls` json NULL COMMENT '附件地址列表',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 工作计划 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/regular/OaRegularApplyDO.java
+DROP TABLE IF EXISTS `oa_regular_apply`;
+CREATE TABLE `oa_regular_apply` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `title` varchar(255) NULL COMMENT '申请标题',
+  `urgency` int NULL COMMENT '紧急程度',
+  `start_time` datetime NULL COMMENT '试用开始时间',
+  `end_time` datetime NULL COMMENT '试用结束时间',
+  `days` int NULL COMMENT '试用天数',
+  `experience` varchar(255) NULL COMMENT '试用期或实习期心得体会',
+  `understanding` varchar(255) NULL COMMENT '对本岗位职责要求的理解',
+  `growth` varchar(255) NULL COMMENT '试用期或实习期的成长',
+  `deficiency` varchar(255) NULL COMMENT '目前存在的不足',
+  `improvement` varchar(255) NULL COMMENT '本岗位工作改进计划',
+  `suggestion` varchar(255) NULL COMMENT '对公司产品的意见及建议',
+  `status` int NULL COMMENT '审批状态，未开始表示尚未提交的草稿',
+  `process_instance_id` varchar(255) NULL COMMENT 'BPM 流程实例编号',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 转正申请 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/reimbursement/OaReimbursementDO.java
+DROP TABLE IF EXISTS `oa_reimbursement`;
+CREATE TABLE `oa_reimbursement` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `title` varchar(255) NULL COMMENT '申请标题',
+  `urgency` int NULL COMMENT '紧急程度',
+  `reason` longtext NULL COMMENT '申请原因',
+  `witness_user_id` bigint NULL COMMENT '证明人用户编号',
+  `customer_name` varchar(255) NULL COMMENT '相关客户名称',
+  `payment_method` int NULL COMMENT '报销方式',
+  `invoice_count` int NULL COMMENT '票据总数',
+  `total_price` decimal(24,8) NULL COMMENT '报销总金额，单位：元',
+  `status` int NULL COMMENT '审批状态，未开始表示尚未提交的草稿',
+  `process_instance_id` varchar(255) NULL COMMENT 'BPM 流程实例编号',
+  `items` json NULL COMMENT '报销明细',
+  `file_urls` json NULL COMMENT '附件地址列表',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 费用报销 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/resign/OaResignApplyDO.java
+DROP TABLE IF EXISTS `oa_resign_apply`;
+CREATE TABLE `oa_resign_apply` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `title` varchar(255) NULL COMMENT '申请标题',
+  `urgency` int NULL COMMENT '紧急程度',
+  `reason` longtext NULL COMMENT '申请原因',
+  `handover_user_id` bigint NULL COMMENT '工作交接人用户编号',
+  `unfinished_work` varchar(255) NULL COMMENT '未完成事宜',
+  `has_pending_reimbursement` bit(1) NULL COMMENT '是否有未完成的费用报销',
+  `suggestion` varchar(255) NULL COMMENT '申请人的意见及建议',
+  `status` int NULL COMMENT '审批状态，未开始表示尚未提交的草稿',
+  `process_instance_id` varchar(255) NULL COMMENT 'BPM 流程实例编号',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 离职申请 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/schedule/OaScheduleDO.java
+DROP TABLE IF EXISTS `oa_schedule`;
+CREATE TABLE `oa_schedule` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '日程编号',
+  `type` int NULL COMMENT '日程类型',
+  `priority` int NULL COMMENT '优先级',
+  `title` varchar(255) NULL COMMENT '标题',
+  `description` varchar(1000) NULL COMMENT '描述',
+  `start_time` datetime NULL COMMENT '开始时间',
+  `end_time` datetime NULL COMMENT '结束时间',
+  `remind` bit(1) NULL COMMENT '是否提醒',
+  `reminded` bit(1) NULL COMMENT '是否已提醒（创建人和参与人全部发送成功后标记）',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 日程 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/schedule/OaScheduleParticipantDO.java
+DROP TABLE IF EXISTS `oa_schedule_participant`;
+CREATE TABLE `oa_schedule_participant` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '参与记录编号',
+  `schedule_id` bigint NULL COMMENT '日程编号',
+  `user_id` bigint NULL COMMENT '参与人用户编号',
+  `read_status` bit(1) NULL COMMENT '是否已读',
+  `read_time` datetime NULL COMMENT '首次阅读时间',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_schedule_id` (`tenant_id`, `schedule_id`) USING BTREE,
+  KEY `idx_tenant_user_id` (`tenant_id`, `user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 日程参与人 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/seal/OaSealDO.java
+DROP TABLE IF EXISTS `oa_seal`;
+CREATE TABLE `oa_seal` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `dept_id` bigint NULL COMMENT '所属部门编号',
+  `no` varchar(255) NULL COMMENT '印章编号',
+  `name` varchar(128) NULL COMMENT '印章名称',
+  `type` int NULL COMMENT '印章类型',
+  `category` int NULL COMMENT '印章分类',
+  `keeper_user_id` bigint NULL COMMENT '保管人用户编号',
+  `keeper_dept_id` bigint NULL COMMENT '保管部门编号',
+  `status` int NULL COMMENT '印章台账状态',
+  `purchase_time` datetime NULL COMMENT '购买时间',
+  `enable_time` datetime NULL COMMENT '启用时间',
+  `disable_time` datetime NULL COMMENT '停用时间',
+  `pic_url` varchar(2048) NULL COMMENT '印章照片地址',
+  `sort` int NULL COMMENT '显示顺序',
+  `remark` varchar(500) NULL COMMENT '备注',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_dept_id` (`tenant_id`, `dept_id`) USING BTREE,
+  KEY `idx_tenant_keeper_user_id` (`tenant_id`, `keeper_user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 印章 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/seal/OaSealApplyDO.java
+DROP TABLE IF EXISTS `oa_seal_apply`;
+CREATE TABLE `oa_seal_apply` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `no` varchar(255) NULL COMMENT '申请单号',
+  `user_id` bigint NULL COMMENT '申请人用户编号',
+  `dept_id` bigint NULL COMMENT '申请部门编号',
+  `seal_id` bigint NULL COMMENT '印章编号',
+  `seal_no` varchar(255) NULL COMMENT '印章编号快照',
+  `seal_name` varchar(255) NULL COMMENT '印章名称快照',
+  `seal_type` int NULL COMMENT '印章类型快照',
+  `keeper_dept_id` bigint NULL COMMENT '保管部门编号快照',
+  `keeper_user_id` bigint NULL COMMENT '保管人用户编号快照',
+  `reason` varchar(500) NULL COMMENT '用印事由',
+  `type` int NULL COMMENT '用印类型',
+  `mode` int NULL COMMENT '用印方式',
+  `document_title` varchar(255) NULL COMMENT '文件标题',
+  `document_type` varchar(64) NULL COMMENT '文件类型',
+  `document_count` int NULL COMMENT '文件份数',
+  `contract_price` decimal(18,2) NULL COMMENT '合同金额',
+  `contract_party` varchar(255) NULL COMMENT '合同对方',
+  `expected_use_time` datetime NULL COMMENT '预计用印时间',
+  `actual_use_time` datetime NULL COMMENT '实际用印时间',
+  `expected_return_time` datetime NULL COMMENT '预计归还时间',
+  `actual_return_time` datetime NULL COMMENT '实际归还时间',
+  `use_status` int NULL COMMENT '用印业务状态',
+  `status` int NULL COMMENT '审批状态，取 BPM 流程实例状态',
+  `process_instance_id` varchar(255) NULL COMMENT 'BPM 流程实例编号',
+  `urgent` bit(1) NULL COMMENT '是否紧急',
+  `remark` varchar(500) NULL COMMENT '备注',
+  `file_urls` json NULL COMMENT '附件地址列表',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_seal_id` (`tenant_id`, `seal_id`) USING BTREE,
+  KEY `idx_tenant_dept_id` (`tenant_id`, `dept_id`) USING BTREE,
+  KEY `idx_tenant_user_id` (`tenant_id`, `user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 用印申请 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/supply/OaSupplyApplyDO.java
+DROP TABLE IF EXISTS `oa_supply_apply`;
+CREATE TABLE `oa_supply_apply` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `no` varchar(255) NULL COMMENT '申请单号',
+  `dept_id` bigint NULL COMMENT '申请部门编号',
+  `apply_time` datetime NULL COMMENT '领用日期',
+  `use_type` int NULL COMMENT '使用类型',
+  `pickup_method` int NULL COMMENT '领取方式',
+  `reason` varchar(500) NULL COMMENT '申请事由',
+  `status` int NULL COMMENT '审批状态',
+  `process_instance_id` varchar(255) NULL COMMENT 'BPM 流程实例编号',
+  `file_urls` json NULL COMMENT '附件地址列表',
+  `remark` varchar(500) NULL COMMENT '备注',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_dept_id` (`tenant_id`, `dept_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 用品领用申请 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/supply/OaSupplyApplyItemDO.java
+DROP TABLE IF EXISTS `oa_supply_apply_item`;
+CREATE TABLE `oa_supply_apply_item` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `apply_id` bigint NULL COMMENT '领用申请编号',
+  `item_id` bigint NULL COMMENT '办公用品编号',
+  `item_name` varchar(255) NULL COMMENT '物品名称快照',
+  `model` varchar(255) NULL COMMENT '规格型号快照',
+  `unit` varchar(255) NULL COMMENT '计量单位快照',
+  `manage_type` int NULL COMMENT '管理类型快照',
+  `apply_quantity` int NULL COMMENT '申请数量',
+  `issued_quantity` int NULL COMMENT '实发数量',
+  `returned_quantity` int NULL COMMENT '累计归还数量',
+  `status` int NULL COMMENT '明细状态',
+  `issue_user_id` bigint NULL COMMENT '发放人用户编号',
+  `issue_time` datetime NULL COMMENT '发放时间',
+  `issue_remark` longtext NULL COMMENT '发放备注',
+  `return_remark` longtext NULL COMMENT '归还备注',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_apply_id` (`tenant_id`, `apply_id`) USING BTREE,
+  KEY `idx_tenant_item_id` (`tenant_id`, `item_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 用品申请明细 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/supply/OaSupplyItemDO.java
+DROP TABLE IF EXISTS `oa_supply_item`;
+CREATE TABLE `oa_supply_item` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `dept_id` bigint NULL COMMENT '所属部门编号',
+  `name` varchar(128) NULL COMMENT '物品名称',
+  `no` varchar(64) NULL COMMENT '物品编码',
+  `category` int NULL COMMENT '类别',
+  `manage_type` int NULL COMMENT '管理类型',
+  `model` varchar(128) NULL COMMENT '规格型号',
+  `unit` varchar(32) NULL COMMENT '计量单位',
+  `reference_price` decimal(18,2) NULL COMMENT '参考单价',
+  `stock_quantity` int NULL COMMENT '库存数量',
+  `min_stock_quantity` int NULL COMMENT '最低库存预警',
+  `pic_url` varchar(2048) NULL COMMENT '物品图片 URL',
+  `status` int NULL COMMENT '状态',
+  `sort` int NULL COMMENT '显示顺序',
+  `remark` varchar(500) NULL COMMENT '备注',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 办公用品 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/task/OaTaskDO.java
+DROP TABLE IF EXISTS `oa_task`;
+CREATE TABLE `oa_task` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '任务编号',
+  `type` int NULL COMMENT '任务类型',
+  `status` int NULL COMMENT '总体状态',
+  `title` varchar(255) NULL COMMENT '标题',
+  `description` varchar(2000) NULL COMMENT '任务描述',
+  `comment` varchar(1000) NULL COMMENT '任务评价',
+  `start_time` datetime NULL COMMENT '开始时间',
+  `end_time` datetime NULL COMMENT '结束时间',
+  `publish_time` datetime NULL COMMENT '业务发布时间，新增及编辑任务时刷新',
+  `top` bit(1) NULL COMMENT '是否置顶',
+  `canceled` bit(1) NULL COMMENT '是否取消',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 任务 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/task/OaTaskLogDO.java
+DROP TABLE IF EXISTS `oa_task_log`;
+CREATE TABLE `oa_task_log` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `task_id` bigint NULL COMMENT '任务编号',
+  `user_id` bigint NULL COMMENT '反馈人用户编号',
+  `status` int NULL COMMENT '变更后的状态',
+  `content` longtext NULL COMMENT '反馈内容',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_task_id` (`tenant_id`, `task_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 任务反馈日志 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/task/OaTaskReceiverDO.java
+DROP TABLE IF EXISTS `oa_task_receiver`;
+CREATE TABLE `oa_task_receiver` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `task_id` bigint NULL COMMENT '任务编号',
+  `user_id` bigint NULL COMMENT '接收人用户编号',
+  `status` int NULL COMMENT '任务状态',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_task_id` (`tenant_id`, `task_id`) USING BTREE,
+  KEY `idx_tenant_user_id` (`tenant_id`, `user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 任务接收人 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/travel/OaTravelApplyDO.java
+DROP TABLE IF EXISTS `oa_travel_apply`;
+CREATE TABLE `oa_travel_apply` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `no` varchar(255) NULL COMMENT '单据编号',
+  `dept_id` bigint NULL COMMENT '申请部门编号',
+  `reason` longtext NULL COMMENT '出差事由',
+  `start_time` datetime NULL COMMENT '出差开始时间',
+  `end_time` datetime NULL COMMENT '出差结束时间',
+  `days` int NULL COMMENT '出差天数',
+  `companion` varchar(255) NULL COMMENT '同行人',
+  `estimated_price` decimal(24,8) NULL COMMENT '预计费用，单位：元',
+  `reimburse_status` bit(1) NULL COMMENT '是否已报销',
+  `status` int NULL COMMENT '审批状态',
+  `process_instance_id` varchar(255) NULL COMMENT 'BPM 流程实例编号',
+  `remark` longtext NULL COMMENT '备注',
+  `items` json NULL COMMENT '行程明细',
+  `file_urls` json NULL COMMENT '附件地址列表',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_dept_id` (`tenant_id`, `dept_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 出差申请 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/travel/OaTravelReimbursementDO.java
+DROP TABLE IF EXISTS `oa_travel_reimbursement`;
+CREATE TABLE `oa_travel_reimbursement` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `no` varchar(255) NULL COMMENT '单据编号',
+  `dept_id` bigint NULL COMMENT '申请部门编号',
+  `travel_apply_id` bigint NULL COMMENT '关联出差申请编号',
+  `reason` longtext NULL COMMENT '出差事由',
+  `start_time` datetime NULL COMMENT '出差开始时间',
+  `end_time` datetime NULL COMMENT '出差结束时间',
+  `days` int NULL COMMENT '出差天数',
+  `total_price` decimal(24,8) NULL COMMENT '报销总金额，单位：元',
+  `pay_status` bit(1) NULL COMMENT '是否已支付',
+  `status` int NULL COMMENT '审批状态',
+  `process_instance_id` varchar(255) NULL COMMENT 'BPM 流程实例编号',
+  `remark` longtext NULL COMMENT '备注',
+  `items` json NULL COMMENT '费用明细',
+  `file_urls` json NULL COMMENT '附件地址列表',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_dept_id` (`tenant_id`, `dept_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 出差报销 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/vehicle/OaVehicleDO.java
+DROP TABLE IF EXISTS `oa_vehicle`;
+CREATE TABLE `oa_vehicle` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `no` varchar(32) NULL COMMENT '车牌号',
+  `name` varchar(128) NULL COMMENT '车辆名称',
+  `dept_id` bigint NULL COMMENT '所属部门编号',
+  `type` varchar(64) NULL COMMENT '车型',
+  `category` varchar(64) NULL COMMENT '车辆分类',
+  `brand_model` varchar(128) NULL COMMENT '品牌型号',
+  `seat_count` int NULL COMMENT '座位数',
+  `bare_price` decimal(18,2) NULL COMMENT '裸车价格（元）',
+  `compulsory_insurance_expire_time` datetime NULL COMMENT '交强险到期时间',
+  `commercial_insurance_expire_time` datetime NULL COMMENT '商业险到期时间',
+  `inspection_expire_time` datetime NULL COMMENT '年检到期时间',
+  `pic_url` varchar(2048) NULL COMMENT '车辆照片 URL',
+  `status` int NULL COMMENT '车辆台账状态',
+  `sort` int NULL COMMENT '显示顺序',
+  `remark` varchar(500) NULL COMMENT '备注',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_dept_id` (`tenant_id`, `dept_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 车辆 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/vehicle/OaVehicleApplyDO.java
+DROP TABLE IF EXISTS `oa_vehicle_apply`;
+CREATE TABLE `oa_vehicle_apply` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `no` varchar(255) NULL COMMENT '用车申请单号',
+  `vehicle_id` bigint NULL COMMENT '车辆编号',
+  `vehicle_no` varchar(255) NULL COMMENT '车牌号快照',
+  `user_id` bigint NULL COMMENT '申请人用户编号',
+  `dept_id` bigint NULL COMMENT '申请部门编号',
+  `start_time` datetime NULL COMMENT '预计出车时间',
+  `end_time` datetime NULL COMMENT '预计回车时间',
+  `start_location` varchar(255) NULL COMMENT '出车地点',
+  `end_location` varchar(255) NULL COMMENT '预计回车地点',
+  `reason` varchar(500) NULL COMMENT '用车事由',
+  `passenger` varchar(500) NULL COMMENT '随行人',
+  `status` int NULL COMMENT '审批状态',
+  `return_status` int NULL COMMENT '还车业务状态',
+  `process_instance_id` varchar(255) NULL COMMENT 'BPM 流程实例编号',
+  `remark` varchar(500) NULL COMMENT '备注',
+  `file_urls` json NULL COMMENT '附件地址列表',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_vehicle_id` (`tenant_id`, `vehicle_id`) USING BTREE,
+  KEY `idx_tenant_dept_id` (`tenant_id`, `dept_id`) USING BTREE,
+  KEY `idx_tenant_user_id` (`tenant_id`, `user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 用车申请 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/vehicle/OaVehicleReturnDO.java
+DROP TABLE IF EXISTS `oa_vehicle_return`;
+CREATE TABLE `oa_vehicle_return` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `no` varchar(255) NULL COMMENT '还车申请单号',
+  `apply_id` bigint NULL COMMENT '用车申请编号',
+  `vehicle_id` bigint NULL COMMENT '车辆编号，从用车申请生成',
+  `user_id` bigint NULL COMMENT '申请人用户编号',
+  `dept_id` bigint NULL COMMENT '申请部门编号',
+  `actual_start_time` datetime NULL COMMENT '实际出车时间',
+  `start_location` varchar(255) NULL COMMENT '实际出车地点',
+  `reason` varchar(500) NULL COMMENT '用车事由',
+  `passenger` varchar(500) NULL COMMENT '随行人',
+  `actual_return_time` datetime NULL COMMENT '实际回车时间',
+  `return_location` varchar(255) NULL COMMENT '实际回车地点',
+  `status` int NULL COMMENT '审批状态',
+  `process_instance_id` varchar(255) NULL COMMENT 'BPM 流程实例编号',
+  `remark` varchar(500) NULL COMMENT '还车说明',
+  `file_urls` json NULL COMMENT '附件地址列表',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_apply_id` (`tenant_id`, `apply_id`) USING BTREE,
+  KEY `idx_tenant_dept_id` (`tenant_id`, `dept_id`) USING BTREE,
+  KEY `idx_tenant_user_id` (`tenant_id`, `user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 还车申请 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/discussion/OaVoteOptionDO.java
+DROP TABLE IF EXISTS `oa_vote_option`;
+CREATE TABLE `oa_vote_option` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '投票选项编号',
+  `discussion_id` bigint NULL COMMENT '讨论编号',
+  `title` varchar(200) NULL COMMENT '选项标题',
+  `color` varchar(20) NULL COMMENT '选项颜色',
+  `sort` int NULL COMMENT '显示顺序',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_discussion_id` (`tenant_id`, `discussion_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 投票选项 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/discussion/OaVoteRecordDO.java
+DROP TABLE IF EXISTS `oa_vote_record`;
+CREATE TABLE `oa_vote_record` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '投票记录编号',
+  `discussion_id` bigint NULL COMMENT '讨论编号',
+  `option_id` bigint NULL COMMENT '投票选项编号',
+  `user_id` bigint NULL COMMENT '投票人用户编号',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_discussion_id` (`tenant_id`, `discussion_id`) USING BTREE,
+  KEY `idx_tenant_user_id` (`tenant_id`, `user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 投票记录 DO';
+
+-- yudao-module-oa/yudao-module-oa-server/src/main/java/cn/iocoder/yudao/module/oa/dal/dataobject/workreport/OaWorkReportDO.java
+DROP TABLE IF EXISTS `oa_work_report`;
+CREATE TABLE `oa_work_report` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '汇报编号',
+  `no` varchar(255) NULL COMMENT '汇报单号',
+  `type` int NULL COMMENT '汇报类型',
+  `status` int NULL COMMENT '汇报状态',
+  `dept_id` bigint NULL COMMENT '汇报人所属部门编号',
+  `start_time` datetime NULL COMMENT '周期开始时间',
+  `end_time` datetime NULL COMMENT '周期结束时间',
+  `title` varchar(255) NULL COMMENT '汇报标题',
+  `summary` longtext NULL COMMENT '工作总结',
+  `plan` longtext NULL COMMENT '工作计划补充说明',
+  `problem` longtext NULL COMMENT '问题与协调事项',
+  `work_items` json NULL COMMENT '已完成工作项',
+  `plan_items` json NULL COMMENT '工作计划项',
+  `file_urls` json NULL COMMENT '附件地址列表',
+  `remark` varchar(1000) NULL COMMENT '备注',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_dept_id` (`tenant_id`, `dept_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='OA 工作汇报 DO';
+
+-- yudao-module-pms/yudao-module-pms-server/src/main/java/cn/iocoder/yudao/module/pms/dal/dataobject/pm/iteration/PmsIterationDO.java
+DROP TABLE IF EXISTS `pms_iteration`;
+CREATE TABLE `pms_iteration` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '迭代编号',
+  `project_id` bigint NULL COMMENT '项目编号',
+  `name` varchar(100) NULL COMMENT '迭代名称',
+  `owner_user_id` bigint NULL COMMENT '负责人用户编号',
+  `status` int NULL COMMENT '迭代状态',
+  `start_time` datetime NULL COMMENT '开始时间',
+  `end_time` datetime NULL COMMENT '结束时间',
+  `finish_time` datetime NULL COMMENT '完成时间',
+  `target` varchar(255) NULL COMMENT '迭代目标',
+  `description` longtext NULL COMMENT '迭代描述',
+  `sort` int NULL COMMENT '显示顺序',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_project_id` (`tenant_id`, `project_id`) USING BTREE,
+  KEY `idx_tenant_owner_user_id` (`tenant_id`, `owner_user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='PMS 项目迭代 DO';
+
+-- yudao-module-pms/yudao-module-pms-server/src/main/java/cn/iocoder/yudao/module/pms/dal/dataobject/kb/content/PmsKnowledgeContentPermissionDO.java
+DROP TABLE IF EXISTS `pms_knowledge_content_permission`;
+CREATE TABLE `pms_knowledge_content_permission` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '内容协作权限编号',
+  `library_id` bigint NULL COMMENT '知识库编号',
+  `open_status` bit(1) NULL COMMENT '是否对知识库可访问人公开',
+  `open_level` int NULL COMMENT '公开协作等级',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_library_id` (`tenant_id`, `library_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='PMS 知识内容协作权限 DO';
+
+-- yudao-module-pms/yudao-module-pms-server/src/main/java/cn/iocoder/yudao/module/pms/dal/dataobject/kb/content/PmsKnowledgeContentPermissionMemberDO.java
+DROP TABLE IF EXISTS `pms_knowledge_content_permission_member`;
+CREATE TABLE `pms_knowledge_content_permission_member` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '协作者编号',
+  `permission_id` bigint NULL COMMENT '内容协作权限编号',
+  `user_id` bigint NULL COMMENT '后台用户编号',
+  `dept_id` bigint NULL COMMENT '部门编号',
+  `level` int NULL COMMENT '协作等级',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_permission_id` (`tenant_id`, `permission_id`) USING BTREE,
+  KEY `idx_tenant_user_id` (`tenant_id`, `user_id`) USING BTREE,
+  KEY `idx_tenant_dept_id` (`tenant_id`, `dept_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='PMS 知识内容协作者 DO';
+
+-- yudao-module-pms/yudao-module-pms-server/src/main/java/cn/iocoder/yudao/module/pms/dal/dataobject/kb/content/PmsKnowledgeDocumentDO.java
+DROP TABLE IF EXISTS `pms_knowledge_document`;
+CREATE TABLE `pms_knowledge_document` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '文档编号',
+  `library_id` bigint NULL COMMENT '知识库编号',
+  `permission_id` bigint NULL COMMENT '内容协作权限编号',
+  `folder_id` bigint NULL COMMENT '文件夹编号，0 表示不在文件夹中',
+  `parent_id` bigint NULL COMMENT '父文档编号，0 表示根文档',
+  `title` varchar(255) NULL COMMENT '文档标题',
+  `content` longtext NULL COMMENT '文档内容或文件地址',
+  `type` int NULL COMMENT '文档类型',
+  `file_type` varchar(50) NULL COMMENT '文件类型',
+  `file_size` bigint NULL COMMENT '文件大小，单位：字节',
+  `status` int NULL COMMENT '文档状态',
+  `label_ids` text NULL COMMENT '标签编号列表',
+  `delete_user_id` bigint NULL COMMENT '删除人用户编号',
+  `delete_time` datetime NULL COMMENT '删除时间',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_library_id` (`tenant_id`, `library_id`) USING BTREE,
+  KEY `idx_tenant_permission_id` (`tenant_id`, `permission_id`) USING BTREE,
+  KEY `idx_tenant_delete_user_id` (`tenant_id`, `delete_user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='PMS 知识库文档 DO';
+
+-- yudao-module-pms/yudao-module-pms-server/src/main/java/cn/iocoder/yudao/module/pms/dal/dataobject/kb/interaction/PmsKnowledgeDocumentCommentDO.java
+DROP TABLE IF EXISTS `pms_knowledge_document_comment`;
+CREATE TABLE `pms_knowledge_document_comment` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '评论编号',
+  `document_id` bigint NULL COMMENT '文档编号',
+  `user_id` bigint NULL COMMENT '评论人用户编号',
+  `main_id` bigint NULL COMMENT '主评论编号，0 表示主评论',
+  `reply_user_id` bigint NULL COMMENT '回复对象用户编号',
+  `content` varchar(2000) NULL COMMENT '评论内容',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_document_id` (`tenant_id`, `document_id`) USING BTREE,
+  KEY `idx_tenant_main_id` (`tenant_id`, `main_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='PMS 知识库文档评论 DO';
+
+-- yudao-module-pms/yudao-module-pms-server/src/main/java/cn/iocoder/yudao/module/pms/dal/dataobject/kb/content/PmsKnowledgeDocumentLabelDO.java
+DROP TABLE IF EXISTS `pms_knowledge_document_label`;
+CREATE TABLE `pms_knowledge_document_label` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '文档标签编号',
+  `name` varchar(255) NULL COMMENT '标签名称',
+  `color` varchar(20) NULL COMMENT '标签颜色',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='PMS 知识库文档标签 DO';
+
+-- yudao-module-pms/yudao-module-pms-server/src/main/java/cn/iocoder/yudao/module/pms/dal/dataobject/kb/interaction/PmsKnowledgeDocumentLikeDO.java
+DROP TABLE IF EXISTS `pms_knowledge_document_like`;
+CREATE TABLE `pms_knowledge_document_like` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '点赞编号',
+  `document_id` bigint NULL COMMENT '文档编号',
+  `user_id` bigint NULL COMMENT '点赞人用户编号',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_document_id` (`tenant_id`, `document_id`) USING BTREE,
+  KEY `idx_tenant_user_id` (`tenant_id`, `user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='PMS 知识文档点赞 DO';
+
+-- yudao-module-pms/yudao-module-pms-server/src/main/java/cn/iocoder/yudao/module/pms/dal/dataobject/kb/interaction/PmsKnowledgeDocumentShareDO.java
+DROP TABLE IF EXISTS `pms_knowledge_document_share`;
+CREATE TABLE `pms_knowledge_document_share` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '分享编号',
+  `document_id` bigint NULL COMMENT '文档编号',
+  `share_user_ids` json NULL COMMENT '内部分享成员用户编号列表',
+  `token` varchar(255) NULL COMMENT '外部查看令牌',
+  `status` int NULL COMMENT '分享状态',
+  `close_user_id` bigint NULL COMMENT '关闭人用户编号',
+  `close_time` datetime NULL COMMENT '关闭时间',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_document_id` (`tenant_id`, `document_id`) USING BTREE,
+  KEY `idx_tenant_close_user_id` (`tenant_id`, `close_user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='PMS 知识库文档分享 DO';
+
+-- yudao-module-pms/yudao-module-pms-server/src/main/java/cn/iocoder/yudao/module/pms/dal/dataobject/kb/interaction/PmsKnowledgeFavoriteDO.java
+DROP TABLE IF EXISTS `pms_knowledge_favorite`;
+CREATE TABLE `pms_knowledge_favorite` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '收藏编号',
+  `library_id` bigint NULL COMMENT '知识库编号',
+  `type` int NULL COMMENT '收藏对象类型',
+  `entity_id` bigint NULL COMMENT '收藏对象编号',
+  `user_id` bigint NULL COMMENT '收藏人用户编号',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_user_id` (`tenant_id`, `user_id`) USING BTREE,
+  KEY `idx_tenant_entity_id` (`tenant_id`, `entity_id`) USING BTREE,
+  KEY `idx_tenant_library_id` (`tenant_id`, `library_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='PMS 知识收藏（关注）DO';
+
+-- yudao-module-pms/yudao-module-pms-server/src/main/java/cn/iocoder/yudao/module/pms/dal/dataobject/kb/content/PmsKnowledgeFolderDO.java
+DROP TABLE IF EXISTS `pms_knowledge_folder`;
+CREATE TABLE `pms_knowledge_folder` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '文件夹编号',
+  `library_id` bigint NULL COMMENT '知识库编号',
+  `permission_id` bigint NULL COMMENT '内容协作权限编号',
+  `parent_id` bigint NULL COMMENT '父文件夹编号，0 表示根目录',
+  `title` varchar(255) NULL COMMENT '文件夹标题',
+  `status` int NULL COMMENT '文件夹状态',
+  `delete_user_id` bigint NULL COMMENT '删除人用户编号',
+  `delete_time` datetime NULL COMMENT '删除时间',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_permission_id` (`tenant_id`, `permission_id`) USING BTREE,
+  KEY `idx_tenant_library_id` (`tenant_id`, `library_id`) USING BTREE,
+  KEY `idx_tenant_delete_user_id` (`tenant_id`, `delete_user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='PMS 知识库文件夹 DO';
+
+-- yudao-module-pms/yudao-module-pms-server/src/main/java/cn/iocoder/yudao/module/pms/dal/dataobject/kb/library/PmsKnowledgeGroupDO.java
+DROP TABLE IF EXISTS `pms_knowledge_group`;
+CREATE TABLE `pms_knowledge_group` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '知识库分组编号',
+  `user_id` bigint NULL COMMENT '后台用户编号',
+  `name` varchar(100) NULL COMMENT '分组名称',
+  `sort` int NULL COMMENT '显示顺序',
+  `type` int NULL COMMENT '分组类型',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_user_id` (`tenant_id`, `user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='PMS 个人知识库分组 DO';
+
+-- yudao-module-pms/yudao-module-pms-server/src/main/java/cn/iocoder/yudao/module/pms/dal/dataobject/kb/library/PmsKnowledgeGroupRelationDO.java
+DROP TABLE IF EXISTS `pms_knowledge_group_relation`;
+CREATE TABLE `pms_knowledge_group_relation` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `user_id` bigint NULL COMMENT '后台用户编号',
+  `group_id` bigint NULL COMMENT '知识库分组编号',
+  `library_id` bigint NULL COMMENT '知识库编号',
+  `sort` int NULL COMMENT '显示顺序',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_user_id` (`tenant_id`, `user_id`) USING BTREE,
+  KEY `idx_tenant_library_id` (`tenant_id`, `library_id`) USING BTREE,
+  KEY `idx_tenant_group_id` (`tenant_id`, `group_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='PMS 个人知识库分组关系 DO';
+
+-- yudao-module-pms/yudao-module-pms-server/src/main/java/cn/iocoder/yudao/module/pms/dal/dataobject/kb/library/PmsKnowledgeLibraryDO.java
+DROP TABLE IF EXISTS `pms_knowledge_library`;
+CREATE TABLE `pms_knowledge_library` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '知识库编号',
+  `name` varchar(50) NULL COMMENT '知识库名称',
+  `description` varchar(300) NULL COMMENT '知识库简介',
+  `open_status` bit(1) NULL COMMENT '是否公开',
+  `cover_url` varchar(255) NULL COMMENT '知识库封面',
+  `status` int NULL COMMENT '知识库状态',
+  `delete_user_id` bigint NULL COMMENT '删除人用户编号',
+  `delete_time` datetime NULL COMMENT '删除时间',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_delete_user_id` (`tenant_id`, `delete_user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='PMS 知识库 DO';
+
+-- yudao-module-pms/yudao-module-pms-server/src/main/java/cn/iocoder/yudao/module/pms/dal/dataobject/kb/library/PmsKnowledgeLibraryMemberDO.java
+DROP TABLE IF EXISTS `pms_knowledge_library_member`;
+CREATE TABLE `pms_knowledge_library_member` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '成员编号',
+  `library_id` bigint NULL COMMENT '知识库编号',
+  `user_id` bigint NULL COMMENT '后台用户编号',
+  `dept_id` bigint NULL COMMENT '部门编号',
+  `level` int NULL COMMENT '成员等级',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_library_id` (`tenant_id`, `library_id`) USING BTREE,
+  KEY `idx_tenant_dept_id` (`tenant_id`, `dept_id`) USING BTREE,
+  KEY `idx_tenant_user_id` (`tenant_id`, `user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='PMS 知识库成员 DO';
+
+-- yudao-module-pms/yudao-module-pms-server/src/main/java/cn/iocoder/yudao/module/pms/dal/dataobject/kb/library/PmsKnowledgeLibraryTemplateDO.java
+DROP TABLE IF EXISTS `pms_knowledge_library_template`;
+CREATE TABLE `pms_knowledge_library_template` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '模板编号',
+  `name` varchar(100) NULL COMMENT '模板名称',
+  `description` varchar(500) NULL COMMENT '模板简介',
+  `cover_url` varchar(255) NULL COMMENT '模板封面地址',
+  `status` int NULL COMMENT '模板状态',
+  `sort` int NULL COMMENT '显示顺序',
+  `documents` json NULL COMMENT '模板文档列表',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='PMS 知识库模板 DO';
+
+-- yudao-module-pms/yudao-module-pms-server/src/main/java/cn/iocoder/yudao/module/pms/dal/dataobject/kb/recycle/PmsKnowledgeRecycleRecordDO.java
+DROP TABLE IF EXISTS `pms_knowledge_recycle_record`;
+CREATE TABLE `pms_knowledge_recycle_record` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '回收站记录编号',
+  `library_id` bigint NULL COMMENT '知识库编号',
+  `type` int NULL COMMENT '回收对象类型',
+  `entity_id` bigint NULL COMMENT '回收对象编号',
+  `name` varchar(255) NULL COMMENT '回收对象名称',
+  `delete_user_id` bigint NULL COMMENT '删除人用户编号',
+  `delete_time` datetime NULL COMMENT '删除时间',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_entity_id` (`tenant_id`, `entity_id`) USING BTREE,
+  KEY `idx_tenant_library_id` (`tenant_id`, `library_id`) USING BTREE,
+  KEY `idx_tenant_delete_user_id` (`tenant_id`, `delete_user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='PMS 知识库回收站记录 DO';
+
+-- yudao-module-pms/yudao-module-pms-server/src/main/java/cn/iocoder/yudao/module/pms/dal/dataobject/kb/interaction/PmsKnowledgeViewRecordDO.java
+DROP TABLE IF EXISTS `pms_knowledge_view_record`;
+CREATE TABLE `pms_knowledge_view_record` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '浏览记录编号',
+  `library_id` bigint NULL COMMENT '知识库编号',
+  `type` int NULL COMMENT '浏览对象类型',
+  `entity_id` bigint NULL COMMENT '浏览对象编号',
+  `user_id` bigint NULL COMMENT '浏览人用户编号',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_entity_id` (`tenant_id`, `entity_id`) USING BTREE,
+  KEY `idx_tenant_user_id` (`tenant_id`, `user_id`) USING BTREE,
+  KEY `idx_tenant_library_id` (`tenant_id`, `library_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='PMS 知识最近浏览记录 DO';
+
+-- yudao-module-pms/yudao-module-pms-server/src/main/java/cn/iocoder/yudao/module/pms/dal/dataobject/pm/project/PmsProjectDO.java
+DROP TABLE IF EXISTS `pms_project`;
+CREATE TABLE `pms_project` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '项目编号',
+  `name` varchar(31) NULL COMMENT '项目名称',
+  `status` int NULL COMMENT '项目状态',
+  `type` int NULL COMMENT '项目类型',
+  `level` int NULL COMMENT '项目优先级',
+  `description` varchar(500) NULL COMMENT '项目描述',
+  `open_status` bit(1) NULL COMMENT '是否公开',
+  `icon` varchar(255) NULL COMMENT '项目图标',
+  `sort` int NULL COMMENT '显示顺序',
+  `start_time` datetime NULL COMMENT '开始时间',
+  `end_time` datetime NULL COMMENT '截止时间',
+  `archive_time` datetime NULL COMMENT '归档时间',
+  `recycle_time` datetime NULL COMMENT '移入回收站时间',
+  `access_time` datetime NULL COMMENT '最近访问时间',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='PMS 项目 DO';
+
+-- yudao-module-pms/yudao-module-pms-server/src/main/java/cn/iocoder/yudao/module/pms/dal/dataobject/pm/project/PmsProjectAnnouncementDO.java
+DROP TABLE IF EXISTS `pms_project_announcement`;
+CREATE TABLE `pms_project_announcement` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '公告编号',
+  `project_id` bigint NULL COMMENT '项目编号',
+  `content` longtext NULL COMMENT '公告内容',
+  `file_urls` json NULL COMMENT '附件地址列表',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_project_id` (`tenant_id`, `project_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='PMS 项目公告 DO';
+
+-- yudao-module-pms/yudao-module-pms-server/src/main/java/cn/iocoder/yudao/module/pms/dal/dataobject/pm/project/PmsProjectFavoriteDO.java
+DROP TABLE IF EXISTS `pms_project_favorite`;
+CREATE TABLE `pms_project_favorite` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '收藏编号',
+  `project_id` bigint NULL COMMENT '项目编号',
+  `user_id` bigint NULL COMMENT '收藏人用户编号',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_project_id` (`tenant_id`, `project_id`) USING BTREE,
+  KEY `idx_tenant_user_id` (`tenant_id`, `user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='PMS 项目收藏 DO';
+
+-- yudao-module-pms/yudao-module-pms-server/src/main/java/cn/iocoder/yudao/module/pms/dal/dataobject/pm/project/PmsProjectGroupDO.java
+DROP TABLE IF EXISTS `pms_project_group`;
+CREATE TABLE `pms_project_group` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '分组编号',
+  `user_id` bigint NULL COMMENT '后台用户编号',
+  `name` varchar(100) NULL COMMENT '分组名称',
+  `sort` int NULL COMMENT '显示顺序',
+  `type` int NULL COMMENT '分组类型',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_user_id` (`tenant_id`, `user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='PMS 项目分组 DO';
+
+-- yudao-module-pms/yudao-module-pms-server/src/main/java/cn/iocoder/yudao/module/pms/dal/dataobject/pm/project/PmsProjectGroupRelationDO.java
+DROP TABLE IF EXISTS `pms_project_group_relation`;
+CREATE TABLE `pms_project_group_relation` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `user_id` bigint NULL COMMENT '后台用户编号',
+  `group_id` bigint NULL COMMENT '项目分组编号',
+  `project_id` bigint NULL COMMENT '项目编号',
+  `sort` int NULL COMMENT '显示顺序',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_user_id` (`tenant_id`, `user_id`) USING BTREE,
+  KEY `idx_tenant_project_id` (`tenant_id`, `project_id`) USING BTREE,
+  KEY `idx_tenant_group_id` (`tenant_id`, `group_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='PMS 项目分组关系 DO';
+
+-- yudao-module-pms/yudao-module-pms-server/src/main/java/cn/iocoder/yudao/module/pms/dal/dataobject/pm/project/PmsProjectMemberDO.java
+DROP TABLE IF EXISTS `pms_project_member`;
+CREATE TABLE `pms_project_member` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `project_id` bigint NULL COMMENT '项目编号',
+  `user_id` bigint NULL COMMENT '后台用户编号',
+  `level` int NULL COMMENT '成员权限级别',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_project_id` (`tenant_id`, `project_id`) USING BTREE,
+  KEY `idx_tenant_user_id` (`tenant_id`, `user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='PMS 项目成员 DO';
+
+-- yudao-module-pms/yudao-module-pms-server/src/main/java/cn/iocoder/yudao/module/pms/dal/dataobject/pm/project/PmsProjectTemplateDO.java
+DROP TABLE IF EXISTS `pms_project_template`;
+CREATE TABLE `pms_project_template` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '模板编号',
+  `name` varchar(100) NULL COMMENT '模板名称',
+  `description` varchar(500) NULL COMMENT '模板描述',
+  `project_type` int NULL COMMENT '项目类型',
+  `status` int NULL COMMENT '模板状态',
+  `sort` int NULL COMMENT '显示顺序',
+  `item_types` json NULL COMMENT '启用的工作项类型列表',
+  `statuses` json NULL COMMENT '工作项状态模板列表',
+  `boards` json NULL COMMENT '看板列模板列表',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='PMS 项目模板 DO';
+
+-- yudao-module-pms/yudao-module-pms-server/src/main/java/cn/iocoder/yudao/module/pms/dal/dataobject/pm/workitem/PmsWorkItemDO.java
+DROP TABLE IF EXISTS `pms_work_item`;
+CREATE TABLE `pms_work_item` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '工作项编号',
+  `project_id` bigint NULL COMMENT '项目编号',
+  `type` int NULL COMMENT '工作项类型',
+  `serial_number` int NULL COMMENT '项目内工作项序号',
+  `name` varchar(100) NULL COMMENT '工作项标题',
+  `description` longtext NULL COMMENT '工作项描述',
+  `priority` int NULL COMMENT '优先级',
+  `assignee_user_id` bigint NULL COMMENT '负责人用户编号',
+  `status_id` bigint NULL COMMENT '看板状态编号',
+  `status` int NULL COMMENT '语义状态',
+  `lifecycle_status` int NULL COMMENT '生命周期状态',
+  `archive_time` datetime NULL COMMENT '归档时间',
+  `recycle_time` datetime NULL COMMENT '移入回收站时间',
+  `iteration_id` bigint NULL COMMENT '所属迭代编号',
+  `parent_id` bigint NULL COMMENT '父工作项编号',
+  `related_requirement_id` bigint NULL COMMENT '关联需求编号',
+  `defect_type` int NULL COMMENT '缺陷类型',
+  `start_time` datetime NULL COMMENT '开始时间',
+  `end_time` datetime NULL COMMENT '截止时间',
+  `estimated_hours` int NULL COMMENT '预估工时，单位：小时',
+  `progress` int NULL COMMENT '完成进度，取值范围 0-100',
+  `file_urls` json NULL COMMENT '附件地址列表',
+  `label_ids` json NULL COMMENT '标签编号列表',
+  `sort` int NULL COMMENT '看板内显示顺序',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_iteration_id` (`tenant_id`, `iteration_id`) USING BTREE,
+  KEY `idx_tenant_parent_id` (`tenant_id`, `parent_id`) USING BTREE,
+  KEY `idx_tenant_project_id` (`tenant_id`, `project_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='PMS 工作项 DO';
+
+-- yudao-module-pms/yudao-module-pms-server/src/main/java/cn/iocoder/yudao/module/pms/dal/dataobject/pm/workitem/PmsWorkItemActivityDO.java
+DROP TABLE IF EXISTS `pms_work_item_activity`;
+CREATE TABLE `pms_work_item_activity` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '动态编号',
+  `project_id` bigint NULL COMMENT '项目编号',
+  `work_item_id` bigint NULL COMMENT '工作项编号',
+  `operator_user_id` bigint NULL COMMENT '操作人用户编号',
+  `content` longtext NULL COMMENT '动态内容',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_work_item_id` (`tenant_id`, `work_item_id`) USING BTREE,
+  KEY `idx_tenant_project_id` (`tenant_id`, `project_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='PMS 工作项动态 DO';
+
+-- yudao-module-pms/yudao-module-pms-server/src/main/java/cn/iocoder/yudao/module/pms/dal/dataobject/pm/workitem/PmsWorkItemBoardDO.java
+DROP TABLE IF EXISTS `pms_work_item_board`;
+CREATE TABLE `pms_work_item_board` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '看板列编号',
+  `project_id` bigint NULL COMMENT '项目编号',
+  `work_item_type` int NULL COMMENT '工作项类型',
+  `name` varchar(255) NULL COMMENT '看板列名称',
+  `sort` int NULL COMMENT '显示顺序',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_project_id` (`tenant_id`, `project_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='PMS 工作项看板列 DO';
+
+-- yudao-module-pms/yudao-module-pms-server/src/main/java/cn/iocoder/yudao/module/pms/dal/dataobject/pm/workitem/PmsWorkItemCommentDO.java
+DROP TABLE IF EXISTS `pms_work_item_comment`;
+CREATE TABLE `pms_work_item_comment` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '评论编号',
+  `work_item_id` bigint NULL COMMENT '工作项编号',
+  `user_id` bigint NULL COMMENT '评论人用户编号',
+  `main_id` bigint NULL COMMENT '主评论编号，#MAIN_ID_ROOT 表示主评论',
+  `reply_user_id` bigint NULL COMMENT '回复对象用户编号',
+  `content` varchar(2000) NULL COMMENT '评论内容',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_work_item_id` (`tenant_id`, `work_item_id`) USING BTREE,
+  KEY `idx_tenant_main_id` (`tenant_id`, `main_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='PMS 工作项评论 DO';
+
+-- yudao-module-pms/yudao-module-pms-server/src/main/java/cn/iocoder/yudao/module/pms/dal/dataobject/pm/workitem/PmsWorkItemLabelDO.java
+DROP TABLE IF EXISTS `pms_work_item_label`;
+CREATE TABLE `pms_work_item_label` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '标签编号',
+  `name` varchar(50) NULL COMMENT '标签名称',
+  `color` varchar(20) NULL COMMENT '标签颜色',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='PMS 工作项标签 DO';
+
+-- yudao-module-pms/yudao-module-pms-server/src/main/java/cn/iocoder/yudao/module/pms/dal/dataobject/pm/workitem/PmsWorkItemMemberDO.java
+DROP TABLE IF EXISTS `pms_work_item_member`;
+CREATE TABLE `pms_work_item_member` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `project_id` bigint NULL COMMENT '项目编号',
+  `work_item_id` bigint NULL COMMENT '工作项编号',
+  `user_id` bigint NULL COMMENT '后台用户编号',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_work_item_id` (`tenant_id`, `work_item_id`) USING BTREE,
+  KEY `idx_tenant_project_id` (`tenant_id`, `project_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='PMS 工作项参与人 DO';
+
+-- yudao-module-pms/yudao-module-pms-server/src/main/java/cn/iocoder/yudao/module/pms/dal/dataobject/pm/workitem/PmsWorkItemStatusDO.java
+DROP TABLE IF EXISTS `pms_work_item_status`;
+CREATE TABLE `pms_work_item_status` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '状态编号',
+  `project_id` bigint NULL COMMENT '项目编号',
+  `work_item_type` int NULL COMMENT '工作项类型',
+  `name` varchar(50) NULL COMMENT '状态名称',
+  `status_type` int NULL COMMENT '语义状态',
+  `description` varchar(255) NULL COMMENT '状态描述',
+  `board_name` varchar(255) NULL COMMENT '所属看板列名称，为空时不在看板展示',
+  `system_code` varchar(255) NULL COMMENT '系统状态编码，仅默认状态使用，用于保证并发初始化幂等',
+  `default_status` bit(1) NULL COMMENT '是否初始状态',
+  `sort` int NULL COMMENT '显示顺序',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_project_id` (`tenant_id`, `project_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='PMS 工作项看板状态 DO';
+
+-- yudao-module-pms/yudao-module-pms-server/src/main/java/cn/iocoder/yudao/module/pms/dal/dataobject/pm/workitem/PmsWorkItemUserSortDO.java
+DROP TABLE IF EXISTS `pms_work_item_user_sort`;
+CREATE TABLE `pms_work_item_user_sort` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号',
+  `project_id` bigint NULL COMMENT '项目编号',
+  `work_item_id` bigint NULL COMMENT '工作项编号',
+  `user_id` bigint NULL COMMENT '用户编号',
+  `sort` int NULL COMMENT '显示顺序',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_project_id` (`tenant_id`, `project_id`) USING BTREE,
+  KEY `idx_tenant_user_id` (`tenant_id`, `user_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='PMS 工作项个人排序 DO';
+
+-- yudao-module-pms/yudao-module-pms-server/src/main/java/cn/iocoder/yudao/module/pms/dal/dataobject/pm/workitem/PmsWorkItemWorkLogDO.java
+DROP TABLE IF EXISTS `pms_work_item_work_log`;
+CREATE TABLE `pms_work_item_work_log` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '工时记录编号',
+  `project_id` bigint NULL COMMENT '项目编号',
+  `work_item_id` bigint NULL COMMENT '工作项编号',
+  `actual_hours` int NULL COMMENT '实际投入工时，单位：小时',
+  `remaining_hours` int NULL COMMENT '本次登记后的剩余工时，单位：小时',
+  `description` varchar(500) NULL COMMENT '工时说明',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE,
+  KEY `idx_tenant_work_item_id` (`tenant_id`, `work_item_id`) USING BTREE,
+  KEY `idx_tenant_project_id` (`tenant_id`, `project_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='PMS 工作项工时记录 DO';
+
+-- yudao-module-report/yudao-module-report-server/src/main/java/cn/iocoder/yudao/module/report/dal/dataobject/ureport2/UReport2FileDO.java
+DROP TABLE IF EXISTS `report_ureport_file`;
+CREATE TABLE `report_ureport_file` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '编号，数据库自增',
+  `name` varchar(128) NULL COMMENT '模板名称，不包含存储前缀',
+  `content` longtext NULL COMMENT '模板内容，UReport2 的 XML 格式',
+  `creator` varchar(64) NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `updater` varchar(64) NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `deleted` bit(1) NOT NULL DEFAULT b'0' COMMENT '是否删除',
+  `tenant_id` bigint NOT NULL DEFAULT 0 COMMENT '租户编号',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_tenant_id` (`tenant_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci ROW_FORMAT=DYNAMIC COMMENT='UReport2 报表模板 DO';
+
+-- ====================================================================
+-- 第三部分：11 张 Quartz 表及原 Quartz 初始化数据
+-- ====================================================================
+
+-- ----------------------------
+-- Table structure for QRTZ_BLOB_TRIGGERS
+-- ----------------------------
+DROP TABLE IF EXISTS `QRTZ_BLOB_TRIGGERS`;
+CREATE TABLE `QRTZ_BLOB_TRIGGERS`  (
+                                       `SCHED_NAME` varchar(120) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                                       `TRIGGER_NAME` varchar(190) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                                       `TRIGGER_GROUP` varchar(190) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                                       `BLOB_DATA` blob NULL,
+                                       PRIMARY KEY (`SCHED_NAME`, `TRIGGER_NAME`, `TRIGGER_GROUP`) USING BTREE,
+                                       INDEX `SCHED_NAME`(`SCHED_NAME` ASC, `TRIGGER_NAME` ASC, `TRIGGER_GROUP` ASC) USING BTREE,
+                                       CONSTRAINT `qrtz_blob_triggers_ibfk_1` FOREIGN KEY (`SCHED_NAME`, `TRIGGER_NAME`, `TRIGGER_GROUP`) REFERENCES `QRTZ_TRIGGERS` (`SCHED_NAME`, `TRIGGER_NAME`, `TRIGGER_GROUP`) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- ----------------------------
+-- Records of QRTZ_BLOB_TRIGGERS
+-- ----------------------------
+BEGIN;
+COMMIT;
+
+-- ----------------------------
+-- Table structure for QRTZ_CALENDARS
+-- ----------------------------
+DROP TABLE IF EXISTS `QRTZ_CALENDARS`;
+CREATE TABLE `QRTZ_CALENDARS`  (
+                                   `SCHED_NAME` varchar(120) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                                   `CALENDAR_NAME` varchar(190) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                                   `CALENDAR` blob NOT NULL,
+                                   PRIMARY KEY (`SCHED_NAME`, `CALENDAR_NAME`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- ----------------------------
+-- Records of QRTZ_CALENDARS
+-- ----------------------------
+BEGIN;
+COMMIT;
+
+-- ----------------------------
+-- Table structure for QRTZ_CRON_TRIGGERS
+-- ----------------------------
+DROP TABLE IF EXISTS `QRTZ_CRON_TRIGGERS`;
+CREATE TABLE `QRTZ_CRON_TRIGGERS`  (
+                                       `SCHED_NAME` varchar(120) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                                       `TRIGGER_NAME` varchar(190) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                                       `TRIGGER_GROUP` varchar(190) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                                       `CRON_EXPRESSION` varchar(120) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                                       `TIME_ZONE_ID` varchar(80) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT NULL,
+                                       PRIMARY KEY (`SCHED_NAME`, `TRIGGER_NAME`, `TRIGGER_GROUP`) USING BTREE,
+                                       CONSTRAINT `qrtz_cron_triggers_ibfk_1` FOREIGN KEY (`SCHED_NAME`, `TRIGGER_NAME`, `TRIGGER_GROUP`) REFERENCES `QRTZ_TRIGGERS` (`SCHED_NAME`, `TRIGGER_NAME`, `TRIGGER_GROUP`) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- ----------------------------
+-- Records of QRTZ_CRON_TRIGGERS
+-- ----------------------------
+BEGIN;
+INSERT INTO `QRTZ_CRON_TRIGGERS` (`SCHED_NAME`, `TRIGGER_NAME`, `TRIGGER_GROUP`, `CRON_EXPRESSION`, `TIME_ZONE_ID`) VALUES ('schedulerName', 'accessLogCleanJob', 'DEFAULT', '0 0 0 * * ?', 'Asia/Shanghai'), ('schedulerName', 'brokerageRecordUnfreezeJob', 'DEFAULT', '0 * * * * ?', 'Asia/Shanghai'), ('schedulerName', 'errorLogCleanJob', 'DEFAULT', '0 0 0 * * ?', 'Asia/Shanghai'), ('schedulerName', 'jobLogCleanJob', 'DEFAULT', '0 0 0 * * ?', 'Asia/Shanghai'), ('schedulerName', 'payNotifyJob', 'DEFAULT', '* * * * * ?', 'Asia/Shanghai'), ('schedulerName', 'payOrderExpireJob', 'DEFAULT', '0 0/1 * * * ?', 'Asia/Shanghai'), ('schedulerName', 'payOrderSyncJob', 'DEFAULT', '0 0/1 * * * ?', 'Asia/Shanghai'), ('schedulerName', 'payRefundSyncJob', 'DEFAULT', '0 0/1 * * * ?', 'Asia/Shanghai'), ('schedulerName', 'tradeOrderAutoCancelJob', 'DEFAULT', '0 * * * * ?', 'Asia/Shanghai'), ('schedulerName', 'tradeOrderAutoCommentJob', 'DEFAULT', '0 * * * * ?', 'Asia/Shanghai'), ('schedulerName', 'tradeOrderAutoReceiveJob', 'DEFAULT', '0 * * * * ?', 'Asia/Shanghai');
+COMMIT;
+
+-- ----------------------------
+-- Table structure for QRTZ_FIRED_TRIGGERS
+-- ----------------------------
+DROP TABLE IF EXISTS `QRTZ_FIRED_TRIGGERS`;
+CREATE TABLE `QRTZ_FIRED_TRIGGERS`  (
+                                        `SCHED_NAME` varchar(120) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                                        `ENTRY_ID` varchar(95) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                                        `TRIGGER_NAME` varchar(190) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                                        `TRIGGER_GROUP` varchar(190) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                                        `INSTANCE_NAME` varchar(190) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                                        `FIRED_TIME` bigint NOT NULL,
+                                        `SCHED_TIME` bigint NOT NULL,
+                                        `PRIORITY` int NOT NULL,
+                                        `STATE` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                                        `JOB_NAME` varchar(190) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT NULL,
+                                        `JOB_GROUP` varchar(190) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT NULL,
+                                        `IS_NONCONCURRENT` varchar(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT NULL,
+                                        `REQUESTS_RECOVERY` varchar(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT NULL,
+                                        PRIMARY KEY (`SCHED_NAME`, `ENTRY_ID`) USING BTREE,
+                                        INDEX `IDX_QRTZ_FT_TRIG_INST_NAME`(`SCHED_NAME` ASC, `INSTANCE_NAME` ASC) USING BTREE,
+                                        INDEX `IDX_QRTZ_FT_INST_JOB_REQ_RCVRY`(`SCHED_NAME` ASC, `INSTANCE_NAME` ASC, `REQUESTS_RECOVERY` ASC) USING BTREE,
+                                        INDEX `IDX_QRTZ_FT_J_G`(`SCHED_NAME` ASC, `JOB_NAME` ASC, `JOB_GROUP` ASC) USING BTREE,
+                                        INDEX `IDX_QRTZ_FT_JG`(`SCHED_NAME` ASC, `JOB_GROUP` ASC) USING BTREE,
+                                        INDEX `IDX_QRTZ_FT_T_G`(`SCHED_NAME` ASC, `TRIGGER_NAME` ASC, `TRIGGER_GROUP` ASC) USING BTREE,
+                                        INDEX `IDX_QRTZ_FT_TG`(`SCHED_NAME` ASC, `TRIGGER_GROUP` ASC) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- ----------------------------
+-- Records of QRTZ_FIRED_TRIGGERS
+-- ----------------------------
+BEGIN;
+COMMIT;
+
+-- ----------------------------
+-- Table structure for QRTZ_JOB_DETAILS
+-- ----------------------------
+DROP TABLE IF EXISTS `QRTZ_JOB_DETAILS`;
+CREATE TABLE `QRTZ_JOB_DETAILS`  (
+                                     `SCHED_NAME` varchar(120) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                                     `JOB_NAME` varchar(190) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                                     `JOB_GROUP` varchar(190) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                                     `DESCRIPTION` varchar(250) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT NULL,
+                                     `JOB_CLASS_NAME` varchar(250) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                                     `IS_DURABLE` varchar(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                                     `IS_NONCONCURRENT` varchar(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                                     `IS_UPDATE_DATA` varchar(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                                     `REQUESTS_RECOVERY` varchar(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                                     `JOB_DATA` blob NULL,
+                                     PRIMARY KEY (`SCHED_NAME`, `JOB_NAME`, `JOB_GROUP`) USING BTREE,
+                                     INDEX `IDX_QRTZ_J_REQ_RECOVERY`(`SCHED_NAME` ASC, `REQUESTS_RECOVERY` ASC) USING BTREE,
+                                     INDEX `IDX_QRTZ_J_GRP`(`SCHED_NAME` ASC, `JOB_GROUP` ASC) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- ----------------------------
+-- Records of QRTZ_JOB_DETAILS
+-- ----------------------------
+BEGIN;
+INSERT INTO `QRTZ_JOB_DETAILS` (`SCHED_NAME`, `JOB_NAME`, `JOB_GROUP`, `DESCRIPTION`, `JOB_CLASS_NAME`, `IS_DURABLE`, `IS_NONCONCURRENT`, `IS_UPDATE_DATA`, `REQUESTS_RECOVERY`, `JOB_DATA`) VALUES ('schedulerName', 'accessLogCleanJob', 'DEFAULT', NULL, 'cn.iocoder.yudao.framework.quartz.core.handler.JobHandlerInvoker', '0', '1', '1', '0', 0xACED0005737200156F72672E71756172747A2E4A6F62446174614D61709FB083E8BFA9B0CB020000787200266F72672E71756172747A2E7574696C732E537472696E674B65794469727479466C61674D61708208E8C3FBC55D280200015A0013616C6C6F77735472616E7369656E74446174617872001D6F72672E71756172747A2E7574696C732E4469727479466C61674D617013E62EAD28760ACE0200025A000564697274794C00036D617074000F4C6A6176612F7574696C2F4D61703B787001737200116A6176612E7574696C2E486173684D61700507DAC1C31660D103000246000A6C6F6164466163746F724900097468726573686F6C6478703F4000000000000C770800000010000000027400064A4F425F49447372000E6A6176612E6C616E672E4C6F6E673B8BE490CC8F23DF0200014A000576616C7565787200106A6176612E6C616E672E4E756D62657286AC951D0B94E08B020000787000000000000000197400104A4F425F48414E444C45525F4E414D457400116163636573734C6F67436C65616E4A6F627800), ('schedulerName', 'brokerageRecordUnfreezeJob', 'DEFAULT', NULL, 'cn.iocoder.yudao.framework.quartz.core.handler.JobHandlerInvoker', '0', '1', '1', '0', 0xACED0005737200156F72672E71756172747A2E4A6F62446174614D61709FB083E8BFA9B0CB020000787200266F72672E71756172747A2E7574696C732E537472696E674B65794469727479466C61674D61708208E8C3FBC55D280200015A0013616C6C6F77735472616E7369656E74446174617872001D6F72672E71756172747A2E7574696C732E4469727479466C61674D617013E62EAD28760ACE0200025A000564697274794C00036D617074000F4C6A6176612F7574696C2F4D61703B787001737200116A6176612E7574696C2E486173684D61700507DAC1C31660D103000246000A6C6F6164466163746F724900097468726573686F6C6478703F4000000000000C770800000010000000027400064A4F425F49447372000E6A6176612E6C616E672E4C6F6E673B8BE490CC8F23DF0200014A000576616C7565787200106A6176612E6C616E672E4E756D62657286AC951D0B94E08B020000787000000000000000187400104A4F425F48414E444C45525F4E414D4574001A62726F6B65726167655265636F7264556E667265657A654A6F627800), ('schedulerName', 'errorLogCleanJob', 'DEFAULT', NULL, 'cn.iocoder.yudao.framework.quartz.core.handler.JobHandlerInvoker', '0', '1', '1', '0', 0xACED0005737200156F72672E71756172747A2E4A6F62446174614D61709FB083E8BFA9B0CB020000787200266F72672E71756172747A2E7574696C732E537472696E674B65794469727479466C61674D61708208E8C3FBC55D280200015A0013616C6C6F77735472616E7369656E74446174617872001D6F72672E71756172747A2E7574696C732E4469727479466C61674D617013E62EAD28760ACE0200025A000564697274794C00036D617074000F4C6A6176612F7574696C2F4D61703B787001737200116A6176612E7574696C2E486173684D61700507DAC1C31660D103000246000A6C6F6164466163746F724900097468726573686F6C6478703F4000000000000C770800000010000000027400064A4F425F49447372000E6A6176612E6C616E672E4C6F6E673B8BE490CC8F23DF0200014A000576616C7565787200106A6176612E6C616E672E4E756D62657286AC951D0B94E08B0200007870000000000000001A7400104A4F425F48414E444C45525F4E414D457400106572726F724C6F67436C65616E4A6F627800), ('schedulerName', 'jobLogCleanJob', 'DEFAULT', NULL, 'cn.iocoder.yudao.framework.quartz.core.handler.JobHandlerInvoker', '0', '1', '1', '0', 0xACED0005737200156F72672E71756172747A2E4A6F62446174614D61709FB083E8BFA9B0CB020000787200266F72672E71756172747A2E7574696C732E537472696E674B65794469727479466C61674D61708208E8C3FBC55D280200015A0013616C6C6F77735472616E7369656E74446174617872001D6F72672E71756172747A2E7574696C732E4469727479466C61674D617013E62EAD28760ACE0200025A000564697274794C00036D617074000F4C6A6176612F7574696C2F4D61703B787001737200116A6176612E7574696C2E486173684D61700507DAC1C31660D103000246000A6C6F6164466163746F724900097468726573686F6C6478703F4000000000000C770800000010000000027400064A4F425F49447372000E6A6176612E6C616E672E4C6F6E673B8BE490CC8F23DF0200014A000576616C7565787200106A6176612E6C616E672E4E756D62657286AC951D0B94E08B0200007870000000000000001B7400104A4F425F48414E444C45525F4E414D4574000E6A6F624C6F67436C65616E4A6F627800), ('schedulerName', 'payNotifyJob', 'DEFAULT', NULL, 'cn.iocoder.yudao.framework.quartz.core.handler.JobHandlerInvoker', '0', '1', '1', '0', 0xACED0005737200156F72672E71756172747A2E4A6F62446174614D61709FB083E8BFA9B0CB020000787200266F72672E71756172747A2E7574696C732E537472696E674B65794469727479466C61674D61708208E8C3FBC55D280200015A0013616C6C6F77735472616E7369656E74446174617872001D6F72672E71756172747A2E7574696C732E4469727479466C61674D617013E62EAD28760ACE0200025A000564697274794C00036D617074000F4C6A6176612F7574696C2F4D61703B787001737200116A6176612E7574696C2E486173684D61700507DAC1C31660D103000246000A6C6F6164466163746F724900097468726573686F6C6478703F4000000000000C770800000010000000027400064A4F425F49447372000E6A6176612E6C616E672E4C6F6E673B8BE490CC8F23DF0200014A000576616C7565787200106A6176612E6C616E672E4E756D62657286AC951D0B94E08B020000787000000000000000057400104A4F425F48414E444C45525F4E414D4574000C7061794E6F746966794A6F627800), ('schedulerName', 'payOrderExpireJob', 'DEFAULT', NULL, 'cn.iocoder.yudao.framework.quartz.core.handler.JobHandlerInvoker', '0', '1', '1', '0', 0xACED0005737200156F72672E71756172747A2E4A6F62446174614D61709FB083E8BFA9B0CB020000787200266F72672E71756172747A2E7574696C732E537472696E674B65794469727479466C61674D61708208E8C3FBC55D280200015A0013616C6C6F77735472616E7369656E74446174617872001D6F72672E71756172747A2E7574696C732E4469727479466C61674D617013E62EAD28760ACE0200025A000564697274794C00036D617074000F4C6A6176612F7574696C2F4D61703B787001737200116A6176612E7574696C2E486173684D61700507DAC1C31660D103000246000A6C6F6164466163746F724900097468726573686F6C6478703F4000000000000C770800000010000000027400064A4F425F49447372000E6A6176612E6C616E672E4C6F6E673B8BE490CC8F23DF0200014A000576616C7565787200106A6176612E6C616E672E4E756D62657286AC951D0B94E08B020000787000000000000000127400104A4F425F48414E444C45525F4E414D457400117061794F726465724578706972654A6F627800), ('schedulerName', 'payOrderSyncJob', 'DEFAULT', NULL, 'cn.iocoder.yudao.framework.quartz.core.handler.JobHandlerInvoker', '0', '1', '1', '0', 0xACED0005737200156F72672E71756172747A2E4A6F62446174614D61709FB083E8BFA9B0CB020000787200266F72672E71756172747A2E7574696C732E537472696E674B65794469727479466C61674D61708208E8C3FBC55D280200015A0013616C6C6F77735472616E7369656E74446174617872001D6F72672E71756172747A2E7574696C732E4469727479466C61674D617013E62EAD28760ACE0200025A000564697274794C00036D617074000F4C6A6176612F7574696C2F4D61703B787001737200116A6176612E7574696C2E486173684D61700507DAC1C31660D103000246000A6C6F6164466163746F724900097468726573686F6C6478703F4000000000000C770800000010000000027400064A4F425F49447372000E6A6176612E6C616E672E4C6F6E673B8BE490CC8F23DF0200014A000576616C7565787200106A6176612E6C616E672E4E756D62657286AC951D0B94E08B020000787000000000000000117400104A4F425F48414E444C45525F4E414D4574000F7061794F7264657253796E634A6F627800), ('schedulerName', 'payRefundSyncJob', 'DEFAULT', NULL, 'cn.iocoder.yudao.framework.quartz.core.handler.JobHandlerInvoker', '0', '1', '1', '0', 0xACED0005737200156F72672E71756172747A2E4A6F62446174614D61709FB083E8BFA9B0CB020000787200266F72672E71756172747A2E7574696C732E537472696E674B65794469727479466C61674D61708208E8C3FBC55D280200015A0013616C6C6F77735472616E7369656E74446174617872001D6F72672E71756172747A2E7574696C732E4469727479466C61674D617013E62EAD28760ACE0200025A000564697274794C00036D617074000F4C6A6176612F7574696C2F4D61703B787001737200116A6176612E7574696C2E486173684D61700507DAC1C31660D103000246000A6C6F6164466163746F724900097468726573686F6C6478703F4000000000000C770800000010000000027400064A4F425F49447372000E6A6176612E6C616E672E4C6F6E673B8BE490CC8F23DF0200014A000576616C7565787200106A6176612E6C616E672E4E756D62657286AC951D0B94E08B020000787000000000000000137400104A4F425F48414E444C45525F4E414D45740010706179526566756E6453796E634A6F627800), ('schedulerName', 'tradeOrderAutoCancelJob', 'DEFAULT', NULL, 'cn.iocoder.yudao.framework.quartz.core.handler.JobHandlerInvoker', '0', '1', '1', '0', 0xACED0005737200156F72672E71756172747A2E4A6F62446174614D61709FB083E8BFA9B0CB020000787200266F72672E71756172747A2E7574696C732E537472696E674B65794469727479466C61674D61708208E8C3FBC55D280200015A0013616C6C6F77735472616E7369656E74446174617872001D6F72672E71756172747A2E7574696C732E4469727479466C61674D617013E62EAD28760ACE0200025A000564697274794C00036D617074000F4C6A6176612F7574696C2F4D61703B787001737200116A6176612E7574696C2E486173684D61700507DAC1C31660D103000246000A6C6F6164466163746F724900097468726573686F6C6478703F4000000000000C770800000010000000027400064A4F425F49447372000E6A6176612E6C616E672E4C6F6E673B8BE490CC8F23DF0200014A000576616C7565787200106A6176612E6C616E672E4E756D62657286AC951D0B94E08B020000787000000000000000157400104A4F425F48414E444C45525F4E414D4574001774726164654F726465724175746F43616E63656C4A6F627800), ('schedulerName', 'tradeOrderAutoCommentJob', 'DEFAULT', NULL, 'cn.iocoder.yudao.framework.quartz.core.handler.JobHandlerInvoker', '0', '1', '1', '0', 0xACED0005737200156F72672E71756172747A2E4A6F62446174614D61709FB083E8BFA9B0CB020000787200266F72672E71756172747A2E7574696C732E537472696E674B65794469727479466C61674D61708208E8C3FBC55D280200015A0013616C6C6F77735472616E7369656E74446174617872001D6F72672E71756172747A2E7574696C732E4469727479466C61674D617013E62EAD28760ACE0200025A000564697274794C00036D617074000F4C6A6176612F7574696C2F4D61703B787001737200116A6176612E7574696C2E486173684D61700507DAC1C31660D103000246000A6C6F6164466163746F724900097468726573686F6C6478703F4000000000000C770800000010000000027400064A4F425F49447372000E6A6176612E6C616E672E4C6F6E673B8BE490CC8F23DF0200014A000576616C7565787200106A6176612E6C616E672E4E756D62657286AC951D0B94E08B020000787000000000000000177400104A4F425F48414E444C45525F4E414D4574001874726164654F726465724175746F436F6D6D656E744A6F627800), ('schedulerName', 'tradeOrderAutoReceiveJob', 'DEFAULT', NULL, 'cn.iocoder.yudao.framework.quartz.core.handler.JobHandlerInvoker', '0', '1', '1', '0', 0xACED0005737200156F72672E71756172747A2E4A6F62446174614D61709FB083E8BFA9B0CB020000787200266F72672E71756172747A2E7574696C732E537472696E674B65794469727479466C61674D61708208E8C3FBC55D280200015A0013616C6C6F77735472616E7369656E74446174617872001D6F72672E71756172747A2E7574696C732E4469727479466C61674D617013E62EAD28760ACE0200025A000564697274794C00036D617074000F4C6A6176612F7574696C2F4D61703B787001737200116A6176612E7574696C2E486173684D61700507DAC1C31660D103000246000A6C6F6164466163746F724900097468726573686F6C6478703F4000000000000C770800000010000000027400064A4F425F49447372000E6A6176612E6C616E672E4C6F6E673B8BE490CC8F23DF0200014A000576616C7565787200106A6176612E6C616E672E4E756D62657286AC951D0B94E08B020000787000000000000000167400104A4F425F48414E444C45525F4E414D4574001874726164654F726465724175746F526563656976654A6F627800);
+COMMIT;
+
+-- ----------------------------
+-- Table structure for QRTZ_LOCKS
+-- ----------------------------
+DROP TABLE IF EXISTS `QRTZ_LOCKS`;
+CREATE TABLE `QRTZ_LOCKS`  (
+                               `SCHED_NAME` varchar(120) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                               `LOCK_NAME` varchar(40) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                               PRIMARY KEY (`SCHED_NAME`, `LOCK_NAME`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- ----------------------------
+-- Records of QRTZ_LOCKS
+-- ----------------------------
+BEGIN;
+INSERT INTO `QRTZ_LOCKS` (`SCHED_NAME`, `LOCK_NAME`) VALUES ('schedulerName', 'STATE_ACCESS'), ('schedulerName', 'TRIGGER_ACCESS');
+COMMIT;
+
+-- ----------------------------
+-- Table structure for QRTZ_PAUSED_TRIGGER_GRPS
+-- ----------------------------
+DROP TABLE IF EXISTS `QRTZ_PAUSED_TRIGGER_GRPS`;
+CREATE TABLE `QRTZ_PAUSED_TRIGGER_GRPS`  (
+                                             `SCHED_NAME` varchar(120) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                                             `TRIGGER_GROUP` varchar(190) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                                             PRIMARY KEY (`SCHED_NAME`, `TRIGGER_GROUP`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- ----------------------------
+-- Records of QRTZ_PAUSED_TRIGGER_GRPS
+-- ----------------------------
+BEGIN;
+COMMIT;
+
+-- ----------------------------
+-- Table structure for QRTZ_SCHEDULER_STATE
+-- ----------------------------
+DROP TABLE IF EXISTS `QRTZ_SCHEDULER_STATE`;
+CREATE TABLE `QRTZ_SCHEDULER_STATE`  (
+                                         `SCHED_NAME` varchar(120) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                                         `INSTANCE_NAME` varchar(190) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                                         `LAST_CHECKIN_TIME` bigint NOT NULL,
+                                         `CHECKIN_INTERVAL` bigint NOT NULL,
+                                         PRIMARY KEY (`SCHED_NAME`, `INSTANCE_NAME`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- ----------------------------
+-- Records of QRTZ_SCHEDULER_STATE
+-- ----------------------------
+BEGIN;
+INSERT INTO `QRTZ_SCHEDULER_STATE` (`SCHED_NAME`, `INSTANCE_NAME`, `LAST_CHECKIN_TIME`, `CHECKIN_INTERVAL`) VALUES ('schedulerName', 'MacBook-Pro.local1713489703551', 1713742509534, 15000);
+COMMIT;
+
+-- ----------------------------
+-- Table structure for QRTZ_SIMPLE_TRIGGERS
+-- ----------------------------
+DROP TABLE IF EXISTS `QRTZ_SIMPLE_TRIGGERS`;
+CREATE TABLE `QRTZ_SIMPLE_TRIGGERS`  (
+                                         `SCHED_NAME` varchar(120) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                                         `TRIGGER_NAME` varchar(190) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                                         `TRIGGER_GROUP` varchar(190) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                                         `REPEAT_COUNT` bigint NOT NULL,
+                                         `REPEAT_INTERVAL` bigint NOT NULL,
+                                         `TIMES_TRIGGERED` bigint NOT NULL,
+                                         PRIMARY KEY (`SCHED_NAME`, `TRIGGER_NAME`, `TRIGGER_GROUP`) USING BTREE,
+                                         CONSTRAINT `qrtz_simple_triggers_ibfk_1` FOREIGN KEY (`SCHED_NAME`, `TRIGGER_NAME`, `TRIGGER_GROUP`) REFERENCES `QRTZ_TRIGGERS` (`SCHED_NAME`, `TRIGGER_NAME`, `TRIGGER_GROUP`) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- ----------------------------
+-- Records of QRTZ_SIMPLE_TRIGGERS
+-- ----------------------------
+BEGIN;
+COMMIT;
+
+-- ----------------------------
+-- Table structure for QRTZ_SIMPROP_TRIGGERS
+-- ----------------------------
+DROP TABLE IF EXISTS `QRTZ_SIMPROP_TRIGGERS`;
+CREATE TABLE `QRTZ_SIMPROP_TRIGGERS`  (
+                                          `SCHED_NAME` varchar(120) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                                          `TRIGGER_NAME` varchar(190) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                                          `TRIGGER_GROUP` varchar(190) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                                          `STR_PROP_1` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT NULL,
+                                          `STR_PROP_2` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT NULL,
+                                          `STR_PROP_3` varchar(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT NULL,
+                                          `INT_PROP_1` int NULL DEFAULT NULL,
+                                          `INT_PROP_2` int NULL DEFAULT NULL,
+                                          `LONG_PROP_1` bigint NULL DEFAULT NULL,
+                                          `LONG_PROP_2` bigint NULL DEFAULT NULL,
+                                          `DEC_PROP_1` decimal(13, 4) NULL DEFAULT NULL,
+                                          `DEC_PROP_2` decimal(13, 4) NULL DEFAULT NULL,
+                                          `BOOL_PROP_1` varchar(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT NULL,
+                                          `BOOL_PROP_2` varchar(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT NULL,
+                                          PRIMARY KEY (`SCHED_NAME`, `TRIGGER_NAME`, `TRIGGER_GROUP`) USING BTREE,
+                                          CONSTRAINT `qrtz_simprop_triggers_ibfk_1` FOREIGN KEY (`SCHED_NAME`, `TRIGGER_NAME`, `TRIGGER_GROUP`) REFERENCES `QRTZ_TRIGGERS` (`SCHED_NAME`, `TRIGGER_NAME`, `TRIGGER_GROUP`) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- ----------------------------
+-- Records of QRTZ_SIMPROP_TRIGGERS
+-- ----------------------------
+BEGIN;
+COMMIT;
+
+-- ----------------------------
+-- Table structure for QRTZ_TRIGGERS
+-- ----------------------------
+DROP TABLE IF EXISTS `QRTZ_TRIGGERS`;
+CREATE TABLE `QRTZ_TRIGGERS`  (
+                                  `SCHED_NAME` varchar(120) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                                  `TRIGGER_NAME` varchar(190) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                                  `TRIGGER_GROUP` varchar(190) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                                  `JOB_NAME` varchar(190) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                                  `JOB_GROUP` varchar(190) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                                  `DESCRIPTION` varchar(250) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT NULL,
+                                  `NEXT_FIRE_TIME` bigint NULL DEFAULT NULL,
+                                  `PREV_FIRE_TIME` bigint NULL DEFAULT NULL,
+                                  `PRIORITY` int NULL DEFAULT NULL,
+                                  `TRIGGER_STATE` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                                  `TRIGGER_TYPE` varchar(8) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+                                  `START_TIME` bigint NOT NULL,
+                                  `END_TIME` bigint NULL DEFAULT NULL,
+                                  `CALENDAR_NAME` varchar(190) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL DEFAULT NULL,
+                                  `MISFIRE_INSTR` smallint NULL DEFAULT NULL,
+                                  `JOB_DATA` blob NULL,
+                                  PRIMARY KEY (`SCHED_NAME`, `TRIGGER_NAME`, `TRIGGER_GROUP`) USING BTREE,
+                                  INDEX `IDX_QRTZ_T_J`(`SCHED_NAME` ASC, `JOB_NAME` ASC, `JOB_GROUP` ASC) USING BTREE,
+                                  INDEX `IDX_QRTZ_T_JG`(`SCHED_NAME` ASC, `JOB_GROUP` ASC) USING BTREE,
+                                  INDEX `IDX_QRTZ_T_C`(`SCHED_NAME` ASC, `CALENDAR_NAME` ASC) USING BTREE,
+                                  INDEX `IDX_QRTZ_T_G`(`SCHED_NAME` ASC, `TRIGGER_GROUP` ASC) USING BTREE,
+                                  INDEX `IDX_QRTZ_T_STATE`(`SCHED_NAME` ASC, `TRIGGER_STATE` ASC) USING BTREE,
+                                  INDEX `IDX_QRTZ_T_N_STATE`(`SCHED_NAME` ASC, `TRIGGER_NAME` ASC, `TRIGGER_GROUP` ASC, `TRIGGER_STATE` ASC) USING BTREE,
+                                  INDEX `IDX_QRTZ_T_N_G_STATE`(`SCHED_NAME` ASC, `TRIGGER_GROUP` ASC, `TRIGGER_STATE` ASC) USING BTREE,
+                                  INDEX `IDX_QRTZ_T_NEXT_FIRE_TIME`(`SCHED_NAME` ASC, `NEXT_FIRE_TIME` ASC) USING BTREE,
+                                  INDEX `IDX_QRTZ_T_NFT_ST`(`SCHED_NAME` ASC, `TRIGGER_STATE` ASC, `NEXT_FIRE_TIME` ASC) USING BTREE,
+                                  INDEX `IDX_QRTZ_T_NFT_MISFIRE`(`SCHED_NAME` ASC, `MISFIRE_INSTR` ASC, `NEXT_FIRE_TIME` ASC) USING BTREE,
+                                  INDEX `IDX_QRTZ_T_NFT_ST_MISFIRE`(`SCHED_NAME` ASC, `MISFIRE_INSTR` ASC, `NEXT_FIRE_TIME` ASC, `TRIGGER_STATE` ASC) USING BTREE,
+                                  INDEX `IDX_QRTZ_T_NFT_ST_MISFIRE_GRP`(`SCHED_NAME` ASC, `MISFIRE_INSTR` ASC, `NEXT_FIRE_TIME` ASC, `TRIGGER_GROUP` ASC, `TRIGGER_STATE` ASC) USING BTREE,
+                                  CONSTRAINT `qrtz_triggers_ibfk_1` FOREIGN KEY (`SCHED_NAME`, `JOB_NAME`, `JOB_GROUP`) REFERENCES `QRTZ_JOB_DETAILS` (`SCHED_NAME`, `JOB_NAME`, `JOB_GROUP`) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- ----------------------------
+-- Records of QRTZ_TRIGGERS
+-- ----------------------------
+BEGIN;
+INSERT INTO `QRTZ_TRIGGERS` (`SCHED_NAME`, `TRIGGER_NAME`, `TRIGGER_GROUP`, `JOB_NAME`, `JOB_GROUP`, `DESCRIPTION`, `NEXT_FIRE_TIME`, `PREV_FIRE_TIME`, `PRIORITY`, `TRIGGER_STATE`, `TRIGGER_TYPE`, `START_TIME`, `END_TIME`, `CALENDAR_NAME`, `MISFIRE_INSTR`, `JOB_DATA`) VALUES ('schedulerName', 'accessLogCleanJob', 'DEFAULT', 'accessLogCleanJob', 'DEFAULT', NULL, 1696348800000, -1, 5, 'PAUSED', 'CRON', 1696301981000, 0, NULL, 0, 0xACED0005737200156F72672E71756172747A2E4A6F62446174614D61709FB083E8BFA9B0CB020000787200266F72672E71756172747A2E7574696C732E537472696E674B65794469727479466C61674D61708208E8C3FBC55D280200015A0013616C6C6F77735472616E7369656E74446174617872001D6F72672E71756172747A2E7574696C732E4469727479466C61674D617013E62EAD28760ACE0200025A000564697274794C00036D617074000F4C6A6176612F7574696C2F4D61703B787001737200116A6176612E7574696C2E486173684D61700507DAC1C31660D103000246000A6C6F6164466163746F724900097468726573686F6C6478703F4000000000000C770800000010000000037400114A4F425F48414E444C45525F504152414D7400007400124A4F425F52455452595F494E54455256414C737200116A6176612E6C616E672E496E746567657212E2A0A4F781873802000149000576616C7565787200106A6176612E6C616E672E4E756D62657286AC951D0B94E08B02000078700000000074000F4A4F425F52455452595F434F554E547371007E000A000000037800), ('schedulerName', 'brokerageRecordUnfreezeJob', 'DEFAULT', 'brokerageRecordUnfreezeJob', 'DEFAULT', NULL, 1695909720000, -1, 5, 'PAUSED', 'CRON', 1695909706000, 0, NULL, 0, 0xACED0005737200156F72672E71756172747A2E4A6F62446174614D61709FB083E8BFA9B0CB020000787200266F72672E71756172747A2E7574696C732E537472696E674B65794469727479466C61674D61708208E8C3FBC55D280200015A0013616C6C6F77735472616E7369656E74446174617872001D6F72672E71756172747A2E7574696C732E4469727479466C61674D617013E62EAD28760ACE0200025A000564697274794C00036D617074000F4C6A6176612F7574696C2F4D61703B787001737200116A6176612E7574696C2E486173684D61700507DAC1C31660D103000246000A6C6F6164466163746F724900097468726573686F6C6478703F4000000000000C770800000010000000037400114A4F425F48414E444C45525F504152414D7400007400124A4F425F52455452595F494E54455256414C737200116A6176612E6C616E672E496E746567657212E2A0A4F781873802000149000576616C7565787200106A6176612E6C616E672E4E756D62657286AC951D0B94E08B02000078700000000074000F4A4F425F52455452595F434F554E547371007E000A000000037800), ('schedulerName', 'errorLogCleanJob', 'DEFAULT', 'errorLogCleanJob', 'DEFAULT', NULL, 1696348800000, -1, 5, 'PAUSED', 'CRON', 1696302043000, 0, NULL, 0, 0xACED0005737200156F72672E71756172747A2E4A6F62446174614D61709FB083E8BFA9B0CB020000787200266F72672E71756172747A2E7574696C732E537472696E674B65794469727479466C61674D61708208E8C3FBC55D280200015A0013616C6C6F77735472616E7369656E74446174617872001D6F72672E71756172747A2E7574696C732E4469727479466C61674D617013E62EAD28760ACE0200025A000564697274794C00036D617074000F4C6A6176612F7574696C2F4D61703B787001737200116A6176612E7574696C2E486173684D61700507DAC1C31660D103000246000A6C6F6164466163746F724900097468726573686F6C6478703F4000000000000C770800000010000000037400114A4F425F48414E444C45525F504152414D7400007400124A4F425F52455452595F494E54455256414C737200116A6176612E6C616E672E496E746567657212E2A0A4F781873802000149000576616C7565787200106A6176612E6C616E672E4E756D62657286AC951D0B94E08B02000078700000000074000F4A4F425F52455452595F434F554E547371007E000A000000037800), ('schedulerName', 'jobLogCleanJob', 'DEFAULT', 'jobLogCleanJob', 'DEFAULT', NULL, 1696348800000, -1, 5, 'PAUSED', 'CRON', 1696302092000, 0, NULL, 0, 0xACED0005737200156F72672E71756172747A2E4A6F62446174614D61709FB083E8BFA9B0CB020000787200266F72672E71756172747A2E7574696C732E537472696E674B65794469727479466C61674D61708208E8C3FBC55D280200015A0013616C6C6F77735472616E7369656E74446174617872001D6F72672E71756172747A2E7574696C732E4469727479466C61674D617013E62EAD28760ACE0200025A000564697274794C00036D617074000F4C6A6176612F7574696C2F4D61703B787001737200116A6176612E7574696C2E486173684D61700507DAC1C31660D103000246000A6C6F6164466163746F724900097468726573686F6C6478703F4000000000000C770800000010000000037400114A4F425F48414E444C45525F504152414D7400007400124A4F425F52455452595F494E54455256414C737200116A6176612E6C616E672E496E746567657212E2A0A4F781873802000149000576616C7565787200106A6176612E6C616E672E4E756D62657286AC951D0B94E08B02000078700000000074000F4A4F425F52455452595F434F554E547371007E000A000000037800), ('schedulerName', 'payNotifyJob', 'DEFAULT', 'payNotifyJob', 'DEFAULT', NULL, 1688907102000, 1688907101000, 5, 'PAUSED', 'CRON', 1635294882000, 0, NULL, 0, 0xACED0005737200156F72672E71756172747A2E4A6F62446174614D61709FB083E8BFA9B0CB020000787200266F72672E71756172747A2E7574696C732E537472696E674B65794469727479466C61674D61708208E8C3FBC55D280200015A0013616C6C6F77735472616E7369656E74446174617872001D6F72672E71756172747A2E7574696C732E4469727479466C61674D617013E62EAD28760ACE0200025A000564697274794C00036D617074000F4C6A6176612F7574696C2F4D61703B787001737200116A6176612E7574696C2E486173684D61700507DAC1C31660D103000246000A6C6F6164466163746F724900097468726573686F6C6478703F4000000000000C770800000010000000037400114A4F425F48414E444C45525F504152414D707400124A4F425F52455452595F494E54455256414C737200116A6176612E6C616E672E496E746567657212E2A0A4F781873802000149000576616C7565787200106A6176612E6C616E672E4E756D62657286AC951D0B94E08B02000078700000000074000F4A4F425F52455452595F434F554E5471007E000B7800), ('schedulerName', 'payOrderExpireJob', 'DEFAULT', 'payOrderExpireJob', 'DEFAULT', NULL, 1690011600000, -1, 5, 'PAUSED', 'CRON', 1690011553000, 0, NULL, 0, 0xACED0005737200156F72672E71756172747A2E4A6F62446174614D61709FB083E8BFA9B0CB020000787200266F72672E71756172747A2E7574696C732E537472696E674B65794469727479466C61674D61708208E8C3FBC55D280200015A0013616C6C6F77735472616E7369656E74446174617872001D6F72672E71756172747A2E7574696C732E4469727479466C61674D617013E62EAD28760ACE0200025A000564697274794C00036D617074000F4C6A6176612F7574696C2F4D61703B787001737200116A6176612E7574696C2E486173684D61700507DAC1C31660D103000246000A6C6F6164466163746F724900097468726573686F6C6478703F4000000000000C770800000010000000037400114A4F425F48414E444C45525F504152414D707400124A4F425F52455452595F494E54455256414C737200116A6176612E6C616E672E496E746567657212E2A0A4F781873802000149000576616C7565787200106A6176612E6C616E672E4E756D62657286AC951D0B94E08B02000078700000000074000F4A4F425F52455452595F434F554E5471007E000B7800), ('schedulerName', 'payOrderSyncJob', 'DEFAULT', 'payOrderSyncJob', 'DEFAULT', NULL, 1690011600000, 1690011540000, 5, 'PAUSED', 'CRON', 1690007785000, 0, NULL, 0, 0xACED0005737200156F72672E71756172747A2E4A6F62446174614D61709FB083E8BFA9B0CB020000787200266F72672E71756172747A2E7574696C732E537472696E674B65794469727479466C61674D61708208E8C3FBC55D280200015A0013616C6C6F77735472616E7369656E74446174617872001D6F72672E71756172747A2E7574696C732E4469727479466C61674D617013E62EAD28760ACE0200025A000564697274794C00036D617074000F4C6A6176612F7574696C2F4D61703B787001737200116A6176612E7574696C2E486173684D61700507DAC1C31660D103000246000A6C6F6164466163746F724900097468726573686F6C6478703F4000000000000C770800000010000000037400114A4F425F48414E444C45525F504152414D707400124A4F425F52455452595F494E54455256414C737200116A6176612E6C616E672E496E746567657212E2A0A4F781873802000149000576616C7565787200106A6176612E6C616E672E4E756D62657286AC951D0B94E08B02000078700000000074000F4A4F425F52455452595F434F554E5471007E000B7800), ('schedulerName', 'payRefundSyncJob', 'DEFAULT', 'payRefundSyncJob', 'DEFAULT', NULL, 1690117560000, 1690117500000, 5, 'PAUSED', 'CRON', 1690117424000, 0, NULL, 0, 0xACED0005737200156F72672E71756172747A2E4A6F62446174614D61709FB083E8BFA9B0CB020000787200266F72672E71756172747A2E7574696C732E537472696E674B65794469727479466C61674D61708208E8C3FBC55D280200015A0013616C6C6F77735472616E7369656E74446174617872001D6F72672E71756172747A2E7574696C732E4469727479466C61674D617013E62EAD28760ACE0200025A000564697274794C00036D617074000F4C6A6176612F7574696C2F4D61703B787001737200116A6176612E7574696C2E486173684D61700507DAC1C31660D103000246000A6C6F6164466163746F724900097468726573686F6C6478703F4000000000000C770800000010000000037400114A4F425F48414E444C45525F504152414D707400124A4F425F52455452595F494E54455256414C737200116A6176612E6C616E672E496E746567657212E2A0A4F781873802000149000576616C7565787200106A6176612E6C616E672E4E756D62657286AC951D0B94E08B02000078700000000074000F4A4F425F52455452595F434F554E5471007E000B7800), ('schedulerName', 'tradeOrderAutoCancelJob', 'DEFAULT', 'tradeOrderAutoCancelJob', 'DEFAULT', NULL, 1695727440000, 1695727380000, 5, 'PAUSED', 'CRON', 1695656605000, 0, NULL, 0, 0xACED0005737200156F72672E71756172747A2E4A6F62446174614D61709FB083E8BFA9B0CB020000787200266F72672E71756172747A2E7574696C732E537472696E674B65794469727479466C61674D61708208E8C3FBC55D280200015A0013616C6C6F77735472616E7369656E74446174617872001D6F72672E71756172747A2E7574696C732E4469727479466C61674D617013E62EAD28760ACE0200025A000564697274794C00036D617074000F4C6A6176612F7574696C2F4D61703B787001737200116A6176612E7574696C2E486173684D61700507DAC1C31660D103000246000A6C6F6164466163746F724900097468726573686F6C6478703F4000000000000C770800000010000000037400114A4F425F48414E444C45525F504152414D7400007400124A4F425F52455452595F494E54455256414C737200116A6176612E6C616E672E496E746567657212E2A0A4F781873802000149000576616C7565787200106A6176612E6C616E672E4E756D62657286AC951D0B94E08B02000078700000000074000F4A4F425F52455452595F434F554E547371007E000A000000037800), ('schedulerName', 'tradeOrderAutoCommentJob', 'DEFAULT', 'tradeOrderAutoCommentJob', 'DEFAULT', NULL, 1695783840000, 1695783780000, 5, 'PAUSED', 'CRON', 1695742709000, 0, NULL, 0, 0xACED0005737200156F72672E71756172747A2E4A6F62446174614D61709FB083E8BFA9B0CB020000787200266F72672E71756172747A2E7574696C732E537472696E674B65794469727479466C61674D61708208E8C3FBC55D280200015A0013616C6C6F77735472616E7369656E74446174617872001D6F72672E71756172747A2E7574696C732E4469727479466C61674D617013E62EAD28760ACE0200025A000564697274794C00036D617074000F4C6A6176612F7574696C2F4D61703B787001737200116A6176612E7574696C2E486173684D61700507DAC1C31660D103000246000A6C6F6164466163746F724900097468726573686F6C6478703F4000000000000C770800000010000000037400114A4F425F48414E444C45525F504152414D7400007400124A4F425F52455452595F494E54455256414C737200116A6176612E6C616E672E496E746567657212E2A0A4F781873802000149000576616C7565787200106A6176612E6C616E672E4E756D62657286AC951D0B94E08B02000078700000000074000F4A4F425F52455452595F434F554E547371007E000A000000037800), ('schedulerName', 'tradeOrderAutoReceiveJob', 'DEFAULT', 'tradeOrderAutoReceiveJob', 'DEFAULT', NULL, 1695742740000, 1695742680000, 5, 'PAUSED', 'CRON', 1695727433000, 0, NULL, 0, 0xACED0005737200156F72672E71756172747A2E4A6F62446174614D61709FB083E8BFA9B0CB020000787200266F72672E71756172747A2E7574696C732E537472696E674B65794469727479466C61674D61708208E8C3FBC55D280200015A0013616C6C6F77735472616E7369656E74446174617872001D6F72672E71756172747A2E7574696C732E4469727479466C61674D617013E62EAD28760ACE0200025A000564697274794C00036D617074000F4C6A6176612F7574696C2F4D61703B787001737200116A6176612E7574696C2E486173684D61700507DAC1C31660D103000246000A6C6F6164466163746F724900097468726573686F6C6478703F4000000000000C770800000010000000037400114A4F425F48414E444C45525F504152414D7400007400124A4F425F52455452595F494E54455256414C737200116A6176612E6C616E672E496E746567657212E2A0A4F781873802000149000576616C7565787200106A6176612E6C616E672E4E756D62657286AC951D0B94E08B02000078700000000074000F4A4F425F52455452595F434F554E547371007E000A000000037800);
 COMMIT;
 
 SET FOREIGN_KEY_CHECKS = 1;

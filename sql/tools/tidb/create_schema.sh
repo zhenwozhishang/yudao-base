@@ -43,9 +43,8 @@ if ! "${client[@]}" -e "CREATE DATABASE \`${database}\` DEFAULT CHARACTER SET ut
     exit 1
 fi
 
-# 4. 按 ruoyi-vue-pro、quartz 的顺序导入 MySQL 脚本（mysql 客户端遇到错误会立即退出，失败时保留数据库，便于排查）
+# 4. 导入已包含 Quartz 的完整 MySQL 脚本（mysql 客户端遇到错误会立即退出，失败时保留数据库，便于排查）
 "${client[@]}" -D "${database}" < /tmp/schema.sql
-"${client[@]}" -D "${database}" < /tmp/quartz.sql
 
 table_count=$("${client[@]}" -N -B -e "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = '${database}';")
 echo "TiDB 初始化完成：数据库 ${database} 共 ${table_count} 张表"
